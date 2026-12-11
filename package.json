@@ -1,0 +1,25 @@
+{
+  "name": "repo-intelligence-foundation",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.27.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "verify": "pnpm typecheck && pnpm test && pnpm build",
+    "analyze": "pnpm --filter @repo-intel/cli start -- analyze",
+    "scan": "pnpm --filter @repo-intel/cli start -- scan",
+    "github-pr": "pnpm --filter @repo-intel/cli start -- github-pr",
+    "review": "pnpm --filter @repo-intel/cli start -- review"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "turbo": "^2.11.0",
+    "typescript": "^5.8.3"
+  }
+}

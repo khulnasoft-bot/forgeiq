@@ -1,0 +1,22 @@
+{
+  "name": "@repo-intel/cli",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "repo-intel": "./dist/cli.js"
+  },
+  "dependencies": {
+    "@repo-intel/contracts": "workspace:*",
+    "@repo-intel/git": "workspace:*",
+    "@repo-intel/repository-intel": "workspace:*",
+    "@repo-intel/github": "workspace:*",
+    "@repo-intel/reviewer": "workspace:*"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b --pretty false",
+    "test": "node --test dist/*.test.js",
+    "start": "node dist/cli.js"
+  }
+}

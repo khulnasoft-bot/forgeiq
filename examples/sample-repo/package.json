@@ -1,0 +1,8 @@
+{
+  "name": "sample-typescript-service",
+  "private": true,
+  "packageManager": "pnpm@12.27.0",
+  "devDependencies": {
+    "vitest": "^4.0.0"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "@repo-intel/repository-intel",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "types": "./dist/index.d.ts",
+  "dependencies": {
+    "@repo-intel/contracts": "workspace:*",
+    "typescript": "^5.8.3"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b --pretty false",
+    "test": "node --test dist/*.test.js"
+  }
+}
