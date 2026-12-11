@@ -179,7 +179,7 @@ The `@forgeiq/github` package exports `verifyGitHubWebhookSignature`, `parseGitH
 - `@forgeiq/contracts` — shared versioned domain and telemetry contracts.
 - `@forgeiq/git` — read-only local Git integration.
 - `@forgeiq/repository-intel` — scanner, AST indexer, module resolver, workspace graph, cache and context report.
-- `@forgeiq/github` — webhook and GitHub REST pull-request adapters.
+- `@forgeiq/github` — webhook and GitHub REST pull-request adapters, review publishing and the optional PostgreSQL durable queue.
 - `@forgeiq/reviewer` — deterministic rules, provider adapters, specialist routing, evidence validation and reporting.
 - `@forgeiq/cli` — `forgeiq` developer CLI.
 
