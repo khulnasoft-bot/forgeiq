@@ -94,13 +94,13 @@ Subscribe to `pull_request` actions `opened`, `synchronize`, `reopened`, and `re
 
 Apply the migration before creating the adapter:
 
-\`\`\`bash
+```bash
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/github/migrations/001_github_review_queue.sql
-\`\`\`
+```
 
 Use the host's existing PostgreSQL pool (no database driver is bundled by ForgeIQ):
 
-\`\`\`ts
+```ts
 import { Pool } from "pg";
 import {
   PostgresGitHubReviewQueue,
@@ -122,9 +122,11 @@ const accepted = await acceptGitHubPullRequestWebhook({
 });
 
 // In a supervised worker process:
-const workerId = process.env.WORKER_ID ?? "forgeiq-worker-1";
-const claimed = await queue.claim(workerId, { leaseMs: 120_000, maxAttempts: 5 });
-if (claimed) {
+async function runWorkerOnce() {
+  const workerId = process.env.WORKER_ID ?? "forgeiq-worker-1";
+  const claimed = await queue.claim(workerId, { leaseMs: 120_000, maxAttempts: 5 });
+  if (!claimed) return null;
+
   try {
     const result = await processGitHubPullRequestReviewJob({
       job: claimed.job,
@@ -145,16 +147,16 @@ if (claimed) {
     throw new Error("PR review queue job failed; the durable queue recorded the retry.");
   }
 }
-\`\`\`
+```
 
 ### Queue guarantees
 
-- \`enqueue\` writes the delivery inbox and job payload in one transaction. The delivery primary key plus job unique constraint prevents a duplicate delivery from creating another job.
-- \`claim\` uses \`FOR UPDATE SKIP LOCKED\` and a lease owner/expiry, so concurrent workers claim different rows. An expired lease can be reclaimed.
-- \`heartbeat\` extends a still-owned lease. \`ack\` and \`retry\` are rejected after lease expiry or when another worker owns the lease.
-- \`retry\` stores only a bounded uppercase failure code, never raw exception messages. It reschedules with a host-selected delay or moves the job to \`dead_letter\` at the attempt limit.
+- `enqueue` writes the delivery inbox and job payload in one transaction. The delivery primary key plus job unique constraint prevents a duplicate delivery from creating another job.
+- `claim` uses `FOR UPDATE SKIP LOCKED` and a lease owner/expiry, so concurrent workers claim different rows. An expired lease can be reclaimed.
+- `heartbeat` extends a still-owned lease. `ack` and `retry` are rejected after lease expiry or when another worker owns the lease.
+- `retry` stores only a bounded uppercase failure code, never raw exception messages. It reschedules with a host-selected delay or moves the job to `dead_letter` at the attempt limit.
 - An expired job at its attempt limit is dead-lettered during the next claim poll.
-- \`listDeadLetters\` supports operator inspection; \`requeueDeadLetter\` explicitly replays an item and resets its attempt count.
+- `listDeadLetters` supports operator inspection; `requeueDeadLetter` explicitly replays an item and resets its attempt count.
 - Completed and dead-letter records are retained; archive/retention policy is a host operations decision.
 
-The adapter is PostgreSQL-specific and depends only on a small structural \`PgPoolLike\` interface, allowing the host to provide a compatible pool. Apply the migration before use. PostgreSQL integration and multi-process concurrency tests must be run against the deployment's supported PostgreSQL version before production rollout.
+The adapter is PostgreSQL-specific and depends only on a small structural `PgPoolLike` interface, allowing the host to provide a compatible pool. Apply the migration before use. PostgreSQL integration and multi-process concurrency tests must be run against the deployment's supported PostgreSQL version before production rollout.
