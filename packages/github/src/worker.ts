@@ -202,7 +202,6 @@ export async function processGitHubPullRequestReviewJob(
     repository: job.event.repository.name,
     pullNumber: job.event.pullRequest.number,
     token: installation.token,
-    publisherLogin: options.publisherLogin,
     ...(options.apiBaseUrl === undefined ? {} : { apiBaseUrl: options.apiBaseUrl }),
     ...(options.maxFiles === undefined ? {} : { maxFiles: options.maxFiles }),
     ...(options.pullRequestFetch === undefined ? {} : { fetch: options.pullRequestFetch })
@@ -253,6 +252,7 @@ export async function processGitHubPullRequestReviewJob(
     snapshot,
     result: review,
     token: installation.token,
+    publisherLogin: options.publisherLogin,
     ...(options.apiBaseUrl === undefined ? {} : { apiBaseUrl: options.apiBaseUrl }),
     ...(options.reviewFetch === undefined ? {} : { fetch: options.reviewFetch }),
     ...(options.publishEvent === undefined ? {} : { event: options.publishEvent }),

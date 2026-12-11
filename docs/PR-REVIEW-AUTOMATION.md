@@ -50,14 +50,16 @@ The intake function does not implement a database. Production storage must make 
 
 ## Publishing API
 
-`publishGitHubPullRequestReview({ snapshot, result, token, fetch, event, maxInlineComments })`
+`publishGitHubPullRequestReview({ snapshot, result, token, publisherLogin, fetch, event, maxInlineComments })`
 
+- `publisherLogin` is required and must be the GitHub login used by the installed ForgeIQ App (for example, an App bot login ending in `[bot]`). Duplicate suppression matches that login, the review marker and the exact head SHA; no `GET /user` request is made.
 - `event` defaults to `COMMENT`. `REQUEST_CHANGES` requires explicit host configuration and at least one validated finding.
 - There is deliberately no `APPROVE` event. ForgeIQ does not automatically approve or merge pull requests.
 - Inline comments use GitHub's `line` and `side: RIGHT` fields. The deprecated diff `position` field is not used.
 - Only findings on added lines with an available PR patch are eligible for inline comments. Findings on deleted/context-only lines, binary files, oversized files without a patch, duplicate locations, or findings beyond the configured limit are counted as skipped.
 - Inline comment bodies contain the finding title, message and recommendation, but do not copy source evidence into GitHub comments.
-- A deterministic marker `<!-- forgeiq:v0.2.2 head:<sha> -->` prevents another publisher call from posting the same ForgeIQ review for that SHA when it appears in the first page of PR reviews. Host-side durable delivery and job idempotency are still required for concurrent workers and reliable retries.
+- A deterministic marker `<!-- forgeiq:v0.2.2 head:<sha> -->` plus the host-supplied publisher login prevents another publisher call from posting the same ForgeIQ review for that SHA when it appears in the first page of PR reviews. Reviews by other users or Apps do not suppress ForgeIQ. Host-side durable delivery and job idempotency are still required for concurrent workers and reliable retries.
+- Once GitHub accepts the review POST, the publisher preserves its review ID if the final PR-head read fails and returns `published_freshness_unknown`. If the read succeeds and detects a changed head, it returns `published_stale`.
 
 ## GitHub App permissions
 
