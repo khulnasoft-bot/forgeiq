@@ -66,6 +66,7 @@ The reviewer can run five sequential specialist passes:
 - Normalizes `pull_request` event payloads.
 - Generates GitHub App RS256 JWTs and exchanges them for short-lived installation tokens.
 - Fetches pull request metadata and paginated file patches through an injectable REST client.
+- Provides a PostgreSQL-backed webhook inbox and review-job queue with delivery deduplication, `SKIP LOCKED` leases, retries and dead-letter replay.
 - Provides `forgeiq github-pr` with environment-only token input.
 
 ## Requirements and installation
