@@ -16,3 +16,18 @@ export type {
   PublishGitHubPullRequestReviewOptions,
   PublishGitHubPullRequestReviewResult
 } from "./review-publisher.js";
+
+export {
+  acceptGitHubPullRequestWebhook,
+  processGitHubPullRequestReviewJob,
+  GitHubWebhookIntakeError,
+  GitHubReviewWorkerError
+} from "./worker.js";
+export type {
+  AcceptGitHubPullRequestWebhookOptions,
+  AcceptGitHubPullRequestWebhookResult,
+  GitHubPullRequestReviewJob,
+  GitHubPullRequestReviewWorkerDependencies,
+  ProcessGitHubPullRequestReviewJobOptions,
+  ProcessGitHubPullRequestReviewJobResult
+} from "./worker.js";
