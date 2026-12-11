@@ -95,6 +95,19 @@ function livePull(headSha = "head-sha") {
   return { state: "open", draft: false, head: { sha: headSha } };
 }
 
+test("maps added lines whose source text begins with plus signs", () => {
+  const file = snapshot.files[0];
+  assert.ok(file);
+  const plusPlusSnapshot = {
+    ...snapshot,
+    files: [{ ...file, patch: file.patch + "\n+++const increment = 1;" }]
+  };
+  const mapped = mapReviewFindingsToGitHubComments(plusPlusSnapshot, reviewResult([finding("src/auth.ts", 4)]));
+  assert.equal(mapped.comments.length, 1);
+  assert.equal(mapped.comments[0]?.line, 4);
+  assert.equal(mapped.findingsSkipped, 0);
+});
+
 test("maps review findings only to added lines on the RIGHT side", () => {
   const result = reviewResult([
     finding("src/auth.ts", 2),
@@ -124,6 +137,7 @@ test("publishes one COMMENT review at the exact PR head and never auto-approves"
     snapshot,
     result: reviewResult([finding("src/auth.ts", 2)]),
     token: "installation-token",
+    publisherLogin: "forgeiq-app[bot]",
     fetch: fakeFetch
   });
 
@@ -158,6 +172,7 @@ test("skips an event when the PR head has advanced before review", async () => {
     snapshot,
     result: reviewResult([finding("src/auth.ts", 2)]),
     token: "installation-token",
+    publisherLogin: "forgeiq-app[bot]",
     fetch: fakeFetch
   });
 
@@ -167,6 +182,36 @@ test("skips an event when the PR head has advanced before review", async () => {
     currentHeadSha: "new-head-sha"
   });
   assert.equal(postCount, 0);
+});
+
+test("does not treat another GitHub user's review as a ForgeIQ duplicate", async () => {
+  let postCount = 0;
+  const fakeFetch: GitHubReviewFetch = async (url, init) => {
+    if (init.method === "POST") {
+      postCount += 1;
+      return response({ id: 99 });
+    }
+    if (url.includes("/reviews?")) {
+      return response([{
+        id: 77,
+        commit_id: "head-sha",
+        body: "<!-- forgeiq:v0.2.2 head:head-sha --> review by another app",
+        user: { login: "someone-else" }
+      }]);
+    }
+    return response(livePull());
+  };
+
+  const result = await publishGitHubPullRequestReview({
+    snapshot,
+    result: reviewResult([]),
+    token: "installation-token",
+    publisherLogin: "forgeiq-app[bot]",
+    fetch: fakeFetch
+  });
+
+  assert.equal(result.status, "published");
+  assert.equal(postCount, 1);
 });
 
 test("does not post a duplicate review for the same PR head SHA", async () => {
@@ -190,6 +235,7 @@ test("does not post a duplicate review for the same PR head SHA", async () => {
     snapshot,
     result: reviewResult([finding("src/auth.ts", 2)]),
     token: "installation-token",
+    publisherLogin: "forgeiq-app[bot]",
     fetch: fakeFetch
   });
 
@@ -214,12 +260,14 @@ test("does not publish reviews for draft or closed pull requests", async () => {
     snapshot: { ...snapshot, pullRequest: { ...snapshot.pullRequest, draft: true } },
     result: reviewResult([]),
     token: "installation-token",
+    publisherLogin: "forgeiq-app[bot]",
     fetch: fakeFetch
   });
   const closed = await publishGitHubPullRequestReview({
     snapshot: { ...snapshot, pullRequest: { ...snapshot.pullRequest, state: "closed" } },
     result: reviewResult([]),
     token: "installation-token",
+    publisherLogin: "forgeiq-app[bot]",
     fetch: fakeFetch
   });
 
@@ -235,6 +283,7 @@ test("REQUEST_CHANGES is opt-in and requires at least one finding", async () => 
       snapshot,
       result: reviewResult([]),
       token: "installation-token",
+      publisherLogin: "forgeiq-app[bot]",
       event: "REQUEST_CHANGES",
       fetch: fetchImpl
     }),
@@ -248,6 +297,7 @@ test("rejects unsafe owner, token, API URL and comment limits", async () => {
       snapshot: { ...snapshot, repository: { ...snapshot.repository, owner: "../acme" } },
       result: reviewResult([]),
       token: "t",
+      publisherLogin: "forgeiq-app[bot]",
       fetch: async () => response(livePull())
     }),
     /invalid github owner/i
@@ -257,6 +307,7 @@ test("rejects unsafe owner, token, API URL and comment limits", async () => {
       snapshot,
       result: reviewResult([]),
       token: " ",
+      publisherLogin: "forgeiq-app[bot]",
       fetch: async () => response(livePull())
     }),
     /access token/i
@@ -266,6 +317,7 @@ test("rejects unsafe owner, token, API URL and comment limits", async () => {
       snapshot,
       result: reviewResult([]),
       token: "t",
+      publisherLogin: "forgeiq-app[bot]",
       apiBaseUrl: "http://localhost",
       fetch: async () => response(livePull())
     }),
@@ -275,8 +327,50 @@ test("rejects unsafe owner, token, API URL and comment limits", async () => {
     () => mapReviewFindingsToGitHubComments(snapshot, reviewResult([]), { maxComments: 101 }),
     /between 1 and 100/i
   );
+  await assert.rejects(
+    publishGitHubPullRequestReview({
+      snapshot,
+      result: reviewResult([]),
+      token: "installation-token",
+      publisherLogin: "invalid login",
+      fetch: async () => response(livePull())
+    }),
+    /publisher login/i
+  );
 });
 
+
+test("preserves the successful submission receipt when the final head read fails", async () => {
+  let pullReads = 0;
+  let postCount = 0;
+  const fakeFetch: GitHubReviewFetch = async (url, init) => {
+    if (init.method === "POST") {
+      postCount += 1;
+      return response({ id: 1234 });
+    }
+    if (url.includes("/reviews?")) return response([]);
+    pullReads += 1;
+    if (pullReads === 3) throw new Error("temporary GitHub read failure");
+    return response(livePull());
+  };
+
+  const result = await publishGitHubPullRequestReview({
+    snapshot,
+    result: reviewResult([]),
+    token: "installation-token",
+    publisherLogin: "forgeiq-app[bot]",
+    fetch: fakeFetch
+  });
+
+  assert.deepEqual(result, {
+    status: "published_freshness_unknown",
+    reviewId: 1234,
+    headSha: "head-sha",
+    commentsPosted: 0,
+    findingsSkipped: 0
+  });
+  assert.equal(postCount, 1);
+});
 
 test("reports when the PR head advances during review submission", async () => {
   let pullReads = 0;
@@ -291,6 +385,7 @@ test("reports when the PR head advances during review submission", async () => {
     snapshot,
     result: reviewResult([finding("src/auth.ts", 2)]),
     token: "installation-token",
+    publisherLogin: "forgeiq-app[bot]",
     fetch: fakeFetch
   });
 

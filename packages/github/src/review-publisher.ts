@@ -29,6 +29,8 @@ export interface PublishGitHubPullRequestReviewOptions {
   snapshot: GitHubPullRequestSnapshot;
   result: CodeReviewResult;
   token: string;
+  /** GitHub login used by the ForgeIQ App when it submits reviews. */
+  publisherLogin: string;
   apiBaseUrl?: string;
   fetch?: GitHubReviewFetch;
   /** Defaults to COMMENT. REQUEST_CHANGES must be explicitly selected by the host. */
@@ -41,6 +43,7 @@ export type PublishGitHubPullRequestReviewResult =
   | { status: "duplicate"; reviewId: number | null; headSha: string; commentsPosted: 0; findingsSkipped: number }
   | { status: "stale"; headSha: string; currentHeadSha: string }
   | { status: "published_stale"; reviewId: number | null; headSha: string; currentHeadSha: string; commentsPosted: number; findingsSkipped: number }
+  | { status: "published_freshness_unknown"; reviewId: number | null; headSha: string; commentsPosted: number; findingsSkipped: number }
   | { status: "closed" | "draft"; headSha: string };
 
 export class GitHubReviewPublishError extends Error {
@@ -112,7 +115,7 @@ function addedLinesFromPatch(patch: string | null): Set<number> {
       continue;
     }
     if (newLine === null || line.startsWith("\\ No newline")) continue;
-    if (line.startsWith("+++") || line.startsWith("---")) continue;
+    if (line.startsWith("---")) continue;
     if (line.startsWith("+")) {
       added.add(newLine);
       newLine += 1;
@@ -225,13 +228,16 @@ async function hasExistingReview(
   fetchImpl: GitHubReviewFetch,
   endpoint: string,
   token: string,
-  headSha: string
+  headSha: string,
+  publisherLogin: string
 ): Promise<{ exists: boolean; reviewId: number | null }> {
   const payload = await requestJson(fetchImpl, endpoint + "/reviews?per_page=100&page=1", token, "GET");
   if (!Array.isArray(payload)) throw new GitHubReviewPublishError("GitHub returned an invalid pull-request reviews response.");
   const marker = reviewMarker(headSha);
   for (const item of payload) {
-    if (!isRecord(item) || typeof item.body !== "string" || item.commit_id !== headSha || !item.body.includes(marker)) continue;
+    if (!isRecord(item) || !isRecord(item.user) || typeof item.user.login !== "string"
+      || item.user.login.toLowerCase() !== publisherLogin.toLowerCase()
+      || typeof item.body !== "string" || item.commit_id !== headSha || !item.body.includes(marker)) continue;
     return {
       exists: true,
       reviewId: typeof item.id === "number" && Number.isSafeInteger(item.id) ? item.id : null
@@ -242,7 +248,7 @@ async function hasExistingReview(
 
 /**
  * Publishes one review for a specific PR head. It checks the live head before submission
- * and uses a deterministic marker plus commit SHA to avoid duplicate submissions.
+ * and uses the configured publisher login, deterministic marker and commit SHA to avoid duplicate submissions.
  * The host remains responsible for webhook delivery persistence and queue idempotency.
  */
 export async function publishGitHubPullRequestReview(
@@ -253,6 +259,9 @@ export async function publishGitHubPullRequestReview(
   const repository = validateIdentifier(snapshot.repository.name, "repository");
   if (!Number.isSafeInteger(snapshot.pullRequest.number) || snapshot.pullRequest.number < 1) {
     throw new Error("Pull request number must be a positive integer.");
+  }
+  if (typeof options.publisherLogin !== "string" || !/^[A-Za-z0-9-]{1,39}(?:\[bot\])?$/i.test(options.publisherLogin)) {
+    throw new Error("A valid GitHub publisher login is required.");
   }
   if (!options.token.trim()) throw new Error("A GitHub access token is required.");
   if (snapshot.pullRequest.state !== "open") return { status: "closed", headSha: snapshot.pullRequest.head.sha };
@@ -278,7 +287,7 @@ export async function publishGitHubPullRequestReview(
     return { status: "stale", headSha: snapshot.pullRequest.head.sha, currentHeadSha: before.headSha };
   }
 
-  const existing = await hasExistingReview(fetchImpl, endpoint, options.token, snapshot.pullRequest.head.sha);
+  const existing = await hasExistingReview(fetchImpl, endpoint, options.token, snapshot.pullRequest.head.sha, options.publisherLogin);
   if (existing.exists) {
     return {
       status: "duplicate",
@@ -306,8 +315,19 @@ export async function publishGitHubPullRequestReview(
   });
   const reviewId = isRecord(payload) && typeof payload.id === "number" && Number.isSafeInteger(payload.id) ? payload.id : null;
 
-  // Record whether the PR advanced during submission so callers can surface a stale-review warning.
-  const after = await currentPullRequest(fetchImpl, endpoint, options.token);
+  // The review has been submitted. A failure to read the PR now must not erase that receipt.
+  let after: { headSha: string; state: string; draft: boolean };
+  try {
+    after = await currentPullRequest(fetchImpl, endpoint, options.token);
+  } catch {
+    return {
+      status: "published_freshness_unknown",
+      reviewId,
+      headSha: snapshot.pullRequest.head.sha,
+      commentsPosted: mapped.comments.length,
+      findingsSkipped: mapped.findingsSkipped
+    };
+  }
   if (after.headSha !== snapshot.pullRequest.head.sha) {
     return {
       status: "published_stale",

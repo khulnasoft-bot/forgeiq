@@ -139,6 +139,7 @@ function baseOptions(
     job: job(),
     appId: "12345",
     privateKey: "test-private-key",
+    publisherLogin: "forgeiq-app[bot]",
     dependencies,
     analyze: async () => {
       return review;

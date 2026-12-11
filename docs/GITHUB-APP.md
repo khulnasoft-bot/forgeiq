@@ -1,6 +1,6 @@
 # GitHub App Integration Contract
 
-This document describes how a host service should use the \`@forgeiq/github\` package. ForgeIQ provides cryptographic and REST building blocks plus a queue-worker orchestration contract; it does not ship a hosted webhook server, database or queue backend.
+This document describes how a host service should use the `@forgeiq/github` package. ForgeIQ provides cryptographic and REST building blocks plus a queue-worker orchestration contract; it does not ship a hosted webhook server, database or queue backend.
 
 ## App configuration
 
@@ -11,26 +11,26 @@ Create a GitHub App and configure a webhook secret. Grant only the repository pe
 - Pull requests: read, for PR metadata and file patches.
 - Pull requests: write, for publishing review comments.
 
-Subscribe to the \`pull_request\` event. The review worker queues \`opened\`, \`synchronize\`, \`reopened\` and \`ready_for_review\`. Other actions are normalized but not queued by the default intake.
+Subscribe to the `pull_request` event. The review worker queues `opened`, `synchronize`, `reopened` and `ready_for_review`. Other actions are normalized but not queued by the default intake.
 
 Store the App ID, private key and webhook secret in a secret manager. Do not put these values in repository configuration, job payloads, index snapshots, logs or PR report output.
 
 ## Webhook intake and durable delivery
 
 1. Read the exact raw HTTP request body as bytes. Do not parse and re-serialize it before signature verification.
-2. Read \`x-hub-signature-256\`, \`x-github-event\` and \`x-github-delivery\`.
-3. Call \`acceptGitHubPullRequestWebhook({ rawBody, signatureHeader, eventName, deliveryId, webhookSecret, enqueue })\`.
-4. The intake helper verifies the HMAC before parsing, normalizes the event, and passes only supported review actions to \`enqueue\`.
-5. Implement \`enqueue\` using a durable unique constraint on the GitHub delivery ID. Prefer one database transaction that writes the inbox/deduplication row and an outbox job. Return \`{ accepted: false }\` for an already-recorded delivery.
+2. Read `x-hub-signature-256`, `x-github-event` and `x-github-delivery`.
+3. Call `acceptGitHubPullRequestWebhook({ rawBody, signatureHeader, eventName, deliveryId, webhookSecret, enqueue })`.
+4. The intake helper verifies the HMAC before parsing, normalizes the event, and passes only supported review actions to `enqueue`.
+5. Implement `enqueue` using a durable unique constraint on the GitHub delivery ID. Prefer one database transaction that writes the inbox/deduplication row and an outbox job. Return `{ accepted: false }` for an already-recorded delivery.
 6. Acknowledge the webhook only after the transaction has committed. If persistence fails, return a retryable HTTP error so GitHub can redeliver it.
 
 The queue job stores the normalized event and delivery ID only. Do not put the App private key or installation token in the message.
 
 ## Worker integration
 
-Call \`processGitHubPullRequestReviewJob\` from a durable queue consumer:
+Call `processGitHubPullRequestReviewJob` from a durable queue consumer:
 
-\`\`\`ts
+```ts
 import {
   processGitHubPullRequestReviewJob
 } from "@forgeiq/github";
@@ -39,6 +39,7 @@ const result = await processGitHubPullRequestReviewJob({
   job,
   appId: secrets.githubAppId,
   privateKey: secrets.githubAppPrivateKey,
+  publisherLogin: secrets.githubAppLogin,
   analyze: async ({ snapshot, installationToken }) => {
     // Check out snapshot.pullRequest.head.sha in a clean isolated workspace.
     // Build the repository index and change set, then run the normal ForgeIQ reviewer.
@@ -58,11 +59,13 @@ if (result.status === "completed" || result.status === "closed"
     || result.status === "skipped" || result.status === "ignored") {
   await queue.ack(job);
 }
-\`\`\`
+```
 
-The \`analyze\` callback is the host's integration point for isolated checkout and the existing reviewer. It must return a \`CodeReviewResult\` whose \`git.base\` and \`git.head\` exactly match the supplied snapshot. The worker rejects mismatched results before publishing. Installation tokens are short-lived and passed to the callback in memory; do not persist them to the queue.
+Set `publisherLogin` to the GitHub bot login that appears as the author of ForgeIQ reviews. The publisher uses it with the head-SHA marker to distinguish its own previous reviews from reviews written by other users or Apps; it does not call `GET /user`.
 
-If the host needs to construct credentials itself, \`createGitHubInstallationToken\` can be called directly and its token supplied only to the in-process checkout/review step. The worker uses this helper by default.
+The `analyze` callback is the host's integration point for isolated checkout and the existing reviewer. It must return a `CodeReviewResult` whose `git.base` and `git.head` exactly match the supplied snapshot. The worker rejects mismatched results before publishing. Installation tokens are short-lived and passed to the callback in memory; do not persist them to the queue.
+
+If the host needs to construct credentials itself, `createGitHubInstallationToken` can be called directly and its token supplied only to the in-process checkout/review step. The worker uses this helper by default.
 
 ## Queue reliability contract
 
@@ -74,7 +77,7 @@ The host queue must provide:
 - Acknowledgement of terminal outcomes: ignored, closed, draft, stale and truncated-file skip.
 - No acknowledgement when the worker throws before completing; retry according to the queue policy.
 
-The review publisher independently checks the current PR head before submitting, but host queue idempotency remains mandatory for concurrent jobs and retries.
+The review publisher independently checks the current PR head before submitting, but host queue idempotency remains mandatory for concurrent jobs and retries. If the review POST succeeds but the subsequent freshness read fails, the publisher returns `published_freshness_unknown` with the review ID rather than implying that submission failed.
 
 ## Security requirements
 

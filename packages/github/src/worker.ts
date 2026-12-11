@@ -122,6 +122,8 @@ export interface ProcessGitHubPullRequestReviewJobOptions {
   apiBaseUrl?: string;
   maxFiles?: number;
   maxInlineComments?: number;
+  /** GitHub login used by the installed ForgeIQ App to submit pull-request reviews. */
+  publisherLogin: string;
   publishEvent?: GitHubAutomatedReviewEvent;
   tokenFetch?: GitHubTokenFetch;
   pullRequestFetch?: GitHubFetch;
@@ -200,6 +202,7 @@ export async function processGitHubPullRequestReviewJob(
     repository: job.event.repository.name,
     pullNumber: job.event.pullRequest.number,
     token: installation.token,
+    publisherLogin: options.publisherLogin,
     ...(options.apiBaseUrl === undefined ? {} : { apiBaseUrl: options.apiBaseUrl }),
     ...(options.maxFiles === undefined ? {} : { maxFiles: options.maxFiles }),
     ...(options.pullRequestFetch === undefined ? {} : { fetch: options.pullRequestFetch })
