@@ -259,17 +259,17 @@ export class PostgresGitHubReviewQueue {
     const job = normalizeJob(jobInput);
     return withTransaction(this.pool, async (client) => {
       const inbox = await client.query<{ delivery_id: string }>(
-        \`INSERT INTO forgeiq_github_webhook_deliveries (delivery_id)
+        `INSERT INTO forgeiq_github_webhook_deliveries (delivery_id)
          VALUES ($1)
          ON CONFLICT (delivery_id) DO NOTHING
-         RETURNING delivery_id\`,
+         RETURNING delivery_id`,
         [job.deliveryId]
       );
       if (inbox.rows.length === 0) return { accepted: false };
 
       await client.query(
-        \`INSERT INTO forgeiq_github_review_jobs (delivery_id, payload)
-         VALUES ($1, $2::jsonb)\`,
+        `INSERT INTO forgeiq_github_review_jobs (delivery_id, payload)
+         VALUES ($1, $2::jsonb)`,
         [job.deliveryId, JSON.stringify(job)]
       );
       return { accepted: true };
@@ -287,7 +287,7 @@ export class PostgresGitHubReviewQueue {
 
     return withTransaction(this.pool, async (client) => {
       await client.query(
-        \`UPDATE forgeiq_github_review_jobs
+        `UPDATE forgeiq_github_review_jobs
          SET state = 'dead_letter',
              locked_by = NULL,
              locked_until = NULL,
@@ -296,32 +296,32 @@ export class PostgresGitHubReviewQueue {
              updated_at = NOW()
          WHERE state = 'leased'
            AND locked_until <= NOW()
-           AND attempts >= $1\`,
+           AND attempts >= $1`,
         [maxAttempts]
       );
 
       const candidates = await client.query<QueueJobRow>(
-        \`SELECT id, delivery_id, payload, attempts
+        `SELECT id, delivery_id, payload, attempts
          FROM forgeiq_github_review_jobs
          WHERE (state = 'queued' AND available_at <= NOW())
             OR (state = 'leased' AND locked_until <= NOW() AND attempts < $1)
          ORDER BY available_at ASC, created_at ASC, id ASC
          LIMIT 1
-         FOR UPDATE SKIP LOCKED\`,
+         FOR UPDATE SKIP LOCKED`,
         [maxAttempts]
       );
       const candidate = candidates.rows[0];
       if (!candidate) return null;
 
       const claimed = await client.query<QueueJobRow>(
-        \`UPDATE forgeiq_github_review_jobs
+        `UPDATE forgeiq_github_review_jobs
          SET state = 'leased',
              attempts = attempts + 1,
              locked_by = $2,
              locked_until = NOW() + ($3 * INTERVAL '1 millisecond'),
              updated_at = NOW()
          WHERE id = $1
-         RETURNING id, delivery_id, payload, attempts, locked_until\`,
+         RETURNING id, delivery_id, payload, attempts, locked_until`,
         [candidate.id, workerId, leaseMs]
       );
       const row = claimed.rows[0];
@@ -344,7 +344,7 @@ export class PostgresGitHubReviewQueue {
     const workerId = validateWorkerId(workerIdInput);
     return withClient(this.pool, async (client) => {
       const result = await client.query<{ id: string }>(
-        \`UPDATE forgeiq_github_review_jobs
+        `UPDATE forgeiq_github_review_jobs
          SET state = 'completed',
              locked_by = NULL,
              locked_until = NULL,
@@ -354,7 +354,7 @@ export class PostgresGitHubReviewQueue {
            AND state = 'leased'
            AND locked_by = $2
            AND locked_until > NOW()
-         RETURNING id\`,
+         RETURNING id`,
         [jobId, workerId]
       );
       return result.rows.length > 0;
@@ -376,7 +376,7 @@ export class PostgresGitHubReviewQueue {
 
     return withClient(this.pool, async (client) => {
       const result = await client.query<{ state: "queued" | "dead_letter" }>(
-        \`UPDATE forgeiq_github_review_jobs
+        `UPDATE forgeiq_github_review_jobs
          SET state = CASE WHEN attempts >= $3 THEN 'dead_letter' ELSE 'queued' END,
              available_at = CASE WHEN attempts >= $3 THEN available_at
                                  ELSE NOW() + ($4 * INTERVAL '1 millisecond') END,
@@ -389,7 +389,7 @@ export class PostgresGitHubReviewQueue {
            AND state = 'leased'
            AND locked_by = $2
            AND locked_until > NOW()
-         RETURNING state\`,
+         RETURNING state`,
         [jobId, workerId, maxAttempts, delayMs, failureCode]
       );
       return result.rows[0]?.state ?? "lease_lost";
@@ -403,14 +403,14 @@ export class PostgresGitHubReviewQueue {
     const leaseMs = validateLeaseMs(leaseMsInput);
     return withClient(this.pool, async (client) => {
       const result = await client.query<{ id: string }>(
-        \`UPDATE forgeiq_github_review_jobs
+        `UPDATE forgeiq_github_review_jobs
          SET locked_until = NOW() + ($3 * INTERVAL '1 millisecond'),
              updated_at = NOW()
          WHERE id = $1
            AND state = 'leased'
            AND locked_by = $2
            AND locked_until > NOW()
-         RETURNING id\`,
+         RETURNING id`,
         [jobId, workerId, leaseMs]
       );
       return result.rows.length > 0;
@@ -424,11 +424,11 @@ export class PostgresGitHubReviewQueue {
     }
     return withClient(this.pool, async (client) => {
       const result = await client.query<QueueJobRow>(
-        \`SELECT id, delivery_id, payload, attempts, last_error_code, dead_lettered_at
+        `SELECT id, delivery_id, payload, attempts, last_error_code, dead_lettered_at
          FROM forgeiq_github_review_jobs
          WHERE state = 'dead_letter'
          ORDER BY dead_lettered_at ASC, id ASC
-         LIMIT $1\`,
+         LIMIT $1`,
         [limitInput]
       );
       return result.rows.map((row) => {
@@ -450,7 +450,7 @@ export class PostgresGitHubReviewQueue {
     const jobId = rowId(jobIdInput);
     return withClient(this.pool, async (client) => {
       const result = await client.query<{ id: string }>(
-        \`UPDATE forgeiq_github_review_jobs
+        `UPDATE forgeiq_github_review_jobs
          SET state = 'queued',
              attempts = 0,
              available_at = NOW(),
@@ -460,7 +460,7 @@ export class PostgresGitHubReviewQueue {
              dead_lettered_at = NULL,
              updated_at = NOW()
          WHERE id = $1 AND state = 'dead_letter'
-         RETURNING id\`,
+         RETURNING id`,
         [jobId]
       );
       return result.rows.length > 0;
