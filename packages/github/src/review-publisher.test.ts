@@ -225,7 +225,8 @@ test("does not post a duplicate review for the same PR head SHA", async () => {
       return response([{
         id: 77,
         commit_id: "head-sha",
-        body: "<!-- forgeiq:v0.2.2 head:head-sha --> prior review"
+        body: "<!-- forgeiq:v0.2.2 head:head-sha --> prior review",
+        user: { login: "forgeiq-app[bot]" }
       }]);
     }
     return response(livePull());
