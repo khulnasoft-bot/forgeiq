@@ -81,3 +81,8 @@ The example intentionally leaves HTTP framework details, secret-manager APIs, du
 - Rate-limit handling and bounded PR file pagination.
 - Current-head-SHA check before storing final results or publishing comments.
 - Integration tests for duplicate, stale, malformed, unauthorized and out-of-order events.
+
+
+## Pull-request review publishing
+
+The v0.2.2 publishing adapter is documented in [PR Review Automation](./PR-REVIEW-AUTOMATION.md). It supports evidence-validated inline comments on added diff lines, current-head checks, same-head duplicate suppression, and explicit COMMENT or REQUEST_CHANGES submission. It does not provide a hosted webhook receiver or durable worker.
