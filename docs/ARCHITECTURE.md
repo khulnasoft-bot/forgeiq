@@ -65,7 +65,7 @@ Workspace manifests are discovered from npm/Yarn `workspaces` or `pnpm-workspace
 
 ## Incremental index cache
 
-- Default cache root: `$XDG_CACHE_HOME/repo-intel`, `%LOCALAPPDATA%/repo-intel/cache`, or `~/.cache/repo-intel`.
+- Default cache root: `$XDG_CACHE_HOME/forgeiq`, `%LOCALAPPDATA%/forgeiq/cache`, or `~/.cache/forgeiq`.
 - Per-repository directory: SHA-256 hash of the canonical repository root.
 - Cache schema: versioned JSON snapshot (`index-v0.1.1.json`).
 - Cache key per source file: canonical repository-relative path and SHA-256 content hash.
@@ -78,7 +78,7 @@ The scanner reads and hashes every indexed source file on each run to detect mod
 
 ## GitHub integration boundary
 
-`@repo-intel/github` provides:
+`@forgeiq/github` provides:
 
 - HMAC-SHA256 webhook signature verification.
 - Schema-checked normalization of `pull_request` events.

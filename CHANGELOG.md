@@ -1,28 +1,43 @@
 # Changelog
 
-## 0.2.0 — AI Code Reviewer Engine
+## 0.2.1 — AI Model Integration & Review Intelligence
 
-- Added `@repo-intel/reviewer` on top of the shared repository-intelligence contracts.
-- Added changed-line AST checks for `eval`, `Function`, imported `child_process.exec`/`execSync` with dynamic commands, interpolated SQL, hard-coded credential-like assignments, empty catch blocks, `@ts-ignore`, `as any`, and `debugger`.
-- Added normalized review findings with severity, confidence, category, evidence, recommendations and stable fingerprints.
-- Added provider-neutral AI review input contracts, related test/dependency/importer context, and strict local validation of model findings.
-- Added JSON/Markdown code-review reports and the `repo-intel review` CLI command.
-- Added review engine, AI-output validation, provider-failure and CLI tests.
-- Bumped workspace package versions and shared contract version to `0.2.0`; the existing repository-index schema remains `0.1.1`.
+### Added
+
+- Added an SDK-free OpenAI-compatible Chat Completions adapter using Node.js `fetch`.
+- Added strict JSON Schema output by default, with JSON mode for compatible gateways.
+- Added configurable model name, API base URL, timeout, retry policy and output-token budget.
+- Added five specialist review passes: security, correctness, reliability, performance and testing.
+- Added `ReviewModelRouter` for specialist-specific provider/model overrides.
+- Added cross-specialist finding reconciliation and stronger-severity/confidence retention.
+- Added best-effort secret redaction before model submission and masked evidence in reports.
+- Added provider request IDs, token usage, latency and optional explicitly-priced cost telemetry.
+- Added CLI opt-in model configuration; credentials are read only from environment variables.
 
 ### Verification
 
 - TypeScript project-reference build passed.
-- All 30 automated tests passed after the final TypeScript project-reference build.
-- Manual CLI integration test against a temporary Git repository emitted the expected `security/no-eval` and `correctness/unsafe-any-assertion` findings on changed lines.
+- 51 automated tests passed across contracts, Git, GitHub, repository intelligence, reviewer and CLI packages.
+- End-to-end reviewer test passed using a mocked OpenAI-compatible HTTP response, including finding validation and usage telemetry.
+- Full CLI smoke test passed against a local mock model server: one provider call, one evidence-validated AI finding and token/request-ID telemetry.
+- Live HTTP timeout, redirect rejection and provider-error redaction tests passed.
+- No live API key, live provider request or paid model call was used.
 
 ### Limitations
 
-- The default CLI runs deterministic rules only; no remote or local LLM provider is configured out of the box.
-- Model findings can be supplied through `ReviewModelProvider` and are treated as untrusted until validated.
-- Rules are an initial TypeScript/JavaScript baseline, not a replacement for full static analysis, tests, SAST or human review.
-- PR comment publishing, CI status checks and live GitHub deployment are not included.
+- Live interoperability with a configured provider/model remains to be verified by the repository owner.
+- Secret redaction is heuristic and cannot guarantee detection of every credential format.
+- No labeled golden dataset or human-reviewed precision/recall release gate is included yet.
+- PR inline-comment publishing, CI status checks and hosted webhook worker remain future work.
 
+## 0.2.0 — AI Code Reviewer Engine
+
+- Added the deterministic TypeScript/JavaScript changed-line review engine and starter security, correctness, reliability and maintainability rules.
+- Added normalized findings with severity, confidence, category, evidence, recommendations and stable fingerprints.
+- Added provider-neutral AI review contracts and local validation of model findings against changed-line evidence.
+- Added JSON/Markdown code-review reports and the `forgeiq review` CLI command.
+- Added reviewer and CLI tests; the release verification recorded 30 passing automated tests.
+- The v0.2.0 CLI used deterministic checks only; v0.2.1 adds the first built-in model adapter.
 
 ## 0.1.1 — Repository Intelligence Enhancement
 

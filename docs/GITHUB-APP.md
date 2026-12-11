@@ -1,6 +1,6 @@
 # GitHub App Integration Contract
 
-This document describes how a host service should use the `@repo-intel/github` package. v0.1.1 ships the cryptographic and REST building blocks; it does not ship a hosted webhook server.
+This document describes how a host service should use the `@forgeiq/github` package. v0.1.1 ships the cryptographic and REST building blocks; it does not ship a hosted webhook server.
 
 ## App configuration
 
@@ -34,7 +34,7 @@ import {
   fetchGitHubPullRequest,
   parseGitHubPullRequestWebhook,
   verifyGitHubWebhookSignature
-} from "@repo-intel/github";
+} from "@forgeiq/github";
 
 // rawBody must be the exact bytes received by the HTTP server.
 const signatureHeader = String(request.headers["x-hub-signature-256"] ?? "");

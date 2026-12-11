@@ -1,6 +1,6 @@
 import path from "node:path";
 import ts from "typescript";
-import type { WorkspacePackage } from "@repo-intel/contracts";
+import type { WorkspacePackage } from "@forgeiq/contracts";
 import type { TsConfigContext } from "./project-config.js";
 
 const EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];

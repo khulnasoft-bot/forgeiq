@@ -1,6 +1,6 @@
 {
-  "name": "@repo-intel/git",
-  "version": "0.2.0",
+  "name": "@forgeiq/git",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "exports": {
@@ -8,7 +8,7 @@
   },
   "types": "./dist/index.d.ts",
   "dependencies": {
-    "@repo-intel/contracts": "workspace:*"
+    "@forgeiq/contracts": "workspace:*"
   },
   "scripts": {
     "build": "tsc -b",

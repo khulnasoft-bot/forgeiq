@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import ts from "typescript";
-import type { IndexedSourceFile, SourceLanguage, SourceSymbol, SymbolKind } from "@repo-intel/contracts";
+import type { IndexedSourceFile, SourceLanguage, SourceSymbol, SymbolKind } from "@forgeiq/contracts";
 import type { WalkedFile } from "./walk.js";
 import { isTestPath } from "./walk.js";
 

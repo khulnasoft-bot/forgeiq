@@ -1,6 +1,6 @@
 {
-  "name": "@repo-intel/repository-intel",
-  "version": "0.2.0",
+  "name": "@forgeiq/repository-intel",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "exports": {
@@ -8,7 +8,7 @@
   },
   "types": "./dist/index.d.ts",
   "dependencies": {
-    "@repo-intel/contracts": "workspace:*",
+    "@forgeiq/contracts": "workspace:*",
     "typescript": "^5.8.3"
   },
   "scripts": {

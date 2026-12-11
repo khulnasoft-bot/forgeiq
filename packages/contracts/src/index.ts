@@ -1,4 +1,4 @@
-export const CONTRACTS_VERSION = "0.2.0" as const;
+export const CONTRACTS_VERSION = "0.2.1" as const;
 
 export type SourceLanguage = "typescript" | "tsx" | "javascript" | "jsx" | "unknown";
 export type GitChangeStatus = "added" | "modified" | "deleted" | "renamed" | "copied" | "unknown";
@@ -234,8 +234,31 @@ export interface ReviewSeverityCounts {
   info: number;
 }
 
+export interface ReviewModelCallUsage {
+  specialist: "correctness" | "security" | "reliability" | "performance" | "testing";
+  provider: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  latencyMs: number;
+  estimatedCostUsd: number | null;
+  requestId: string | null;
+}
+
+export interface ReviewModelUsageSummary {
+  providerCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  latencyMs: number;
+  /** Null means at least one provider call had no configured price information. */
+  estimatedCostUsd: number | null;
+  calls: ReviewModelCallUsage[];
+}
+
 export interface CodeReviewResult {
-  schemaVersion: "0.2.0";
+  schemaVersion: "0.2.1";
   generatedAt: string;
   repository: {
     root: string;
@@ -255,5 +278,6 @@ export interface CodeReviewResult {
     changedFilesWithoutTestCandidates: number;
   };
   findings: ReviewFinding[];
+  modelUsage: ReviewModelUsageSummary | null;
   warnings: string[];
 }

@@ -1,17 +1,17 @@
 {
-  "name": "@repo-intel/cli",
-  "version": "0.2.0",
+  "name": "@forgeiq/cli",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "bin": {
-    "repo-intel": "./dist/cli.js"
+    "forgeiq": "./dist/cli.js"
   },
   "dependencies": {
-    "@repo-intel/contracts": "workspace:*",
-    "@repo-intel/git": "workspace:*",
-    "@repo-intel/repository-intel": "workspace:*",
-    "@repo-intel/github": "workspace:*",
-    "@repo-intel/reviewer": "workspace:*"
+    "@forgeiq/contracts": "workspace:*",
+    "@forgeiq/git": "workspace:*",
+    "@forgeiq/repository-intel": "workspace:*",
+    "@forgeiq/github": "workspace:*",
+    "@forgeiq/reviewer": "workspace:*"
   },
   "scripts": {
     "build": "tsc -b",

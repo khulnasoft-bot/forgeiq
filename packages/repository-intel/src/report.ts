@@ -6,7 +6,7 @@ import type {
   GitChangeSet,
   RepositoryContextReport,
   RepositoryIndex
-} from "@repo-intel/contracts";
+} from "@forgeiq/contracts";
 import { findRelatedTests } from "./test-mapper.js";
 
 async function getExcerpts(

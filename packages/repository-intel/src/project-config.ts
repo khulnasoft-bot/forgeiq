@@ -1,7 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import ts from "typescript";
-import type { WorkspacePackage } from "@repo-intel/contracts";
+import type { WorkspacePackage } from "@forgeiq/contracts";
 
 const IGNORED_DIRECTORIES = new Set([
   ".git", ".hg", ".svn", "node_modules", "dist", "build", "coverage",

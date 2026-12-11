@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import ts from "typescript";
+import { redactSecretsFromSource } from "./redaction.js";
 import type {
   ChangedLineRange,
   ReviewCategory,
   ReviewFinding,
   ReviewSeverity
-} from "@repo-intel/contracts";
+} from "@forgeiq/contracts";
 import type { ChangedSourceContext } from "./types.js";
 
 interface RuleDefinition {
@@ -145,7 +146,7 @@ function addFinding(
   const endLine = sourceFile.getLineAndCharacterOfPosition(end).line + 1;
   if (!lineIsChanged(startLine, context.changedRanges)) return;
   const sourceLines = context.source.split(/\r?\n/);
-  const evidence = (evidenceOverride ?? sourceLines[startLine - 1] ?? node.getText(sourceFile)).trim().slice(0, 500);
+  const evidence = redactSecretsFromSource((evidenceOverride ?? sourceLines[startLine - 1] ?? node.getText(sourceFile)).trim()).slice(0, 500);
   if (!evidence) return;
   const fingerprint = stableFingerprint(rule.id, context.path, startLine, evidence);
   findings.push({
@@ -256,7 +257,8 @@ export function runStaticRules(context: ChangedSourceContext): ReviewFinding[] {
   const lines = context.source.split(/\r?\n/);
   for (const item of hardcodedCredentialLine(lines)) {
     if (!lineIsChanged(item.line, context.changedRanges)) continue;
-    const fingerprint = stableFingerprint(RULES.hardcodedSecret.id, context.path, item.line, item.text);
+    const safeEvidence = redactSecretsFromSource(item.text).slice(0, 500);
+    const fingerprint = stableFingerprint(RULES.hardcodedSecret.id, context.path, item.line, safeEvidence);
     findings.push({
       id: `finding_${fingerprint}`,
       fingerprint,
@@ -269,7 +271,7 @@ export function runStaticRules(context: ChangedSourceContext): ReviewFinding[] {
       path: context.path,
       startLine: item.line,
       endLine: item.line,
-      evidence: item.text.slice(0, 500),
+      evidence: safeEvidence,
       recommendation: RULES.hardcodedSecret.recommendation,
       source: "static"
     });

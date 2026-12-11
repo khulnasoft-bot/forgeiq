@@ -6,8 +6,8 @@ import path from "node:path";
 import { scanRepository } from "./scanner.js";
 
 test("indexes path aliases, workspace packages, exports and dependency edges", async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "repo-intel-workspaces-"));
-  const cacheDirectory = await mkdtemp(path.join(os.tmpdir(), "repo-intel-cache-"));
+  const root = await mkdtemp(path.join(os.tmpdir(), "forgeiq-workspaces-"));
+  const cacheDirectory = await mkdtemp(path.join(os.tmpdir(), "forgeiq-cache-"));
   try {
     await mkdir(path.join(root, "apps/web/src/lib"), { recursive: true });
     await mkdir(path.join(root, "packages/core/src"), { recursive: true });

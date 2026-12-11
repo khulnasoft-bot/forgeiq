@@ -1,4 +1,4 @@
-import type { ChangedLineRange } from "@repo-intel/contracts";
+import type { ChangedLineRange } from "@forgeiq/contracts";
 
 export interface ParsedDiffStats {
   additions: number;

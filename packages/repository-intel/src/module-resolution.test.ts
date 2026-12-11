@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createDependencyGraph, resolveRelativeImport } from "./module-resolution.js";
 import { findRelatedTests } from "./test-mapper.js";
-import type { IndexedSourceFile } from "@repo-intel/contracts";
+import type { IndexedSourceFile } from "@forgeiq/contracts";
 
 test("resolves relative imports against known source files", () => {
   const known = new Set(["src/auth/login.ts", "src/auth/session.ts", "src/index.ts"]);

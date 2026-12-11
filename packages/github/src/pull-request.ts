@@ -1,4 +1,4 @@
-import type { GitChangeStatus, GitHubPullRequestFile, GitHubPullRequestSnapshot } from "@repo-intel/contracts";
+import type { GitChangeStatus, GitHubPullRequestFile, GitHubPullRequestSnapshot } from "@forgeiq/contracts";
 
 interface GitHubFetchResponse {
   ok: boolean;

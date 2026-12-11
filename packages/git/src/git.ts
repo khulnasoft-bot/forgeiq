@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import path from "node:path";
-import type { ChangedFile, GitChangeSet, GitChangeStatus } from "@repo-intel/contracts";
+import type { ChangedFile, GitChangeSet, GitChangeStatus } from "@forgeiq/contracts";
 import { parseUnifiedDiffStats } from "./diff-parser.js";
 
 const execFileAsync = promisify(execFile);

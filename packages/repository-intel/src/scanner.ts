@@ -6,7 +6,7 @@ import type {
   ProjectMetadata,
   RepositoryIndex,
   WorkspacePackage
-} from "@repo-intel/contracts";
+} from "@forgeiq/contracts";
 import { indexSourceFile } from "./ast-indexer.js";
 import { createDependencyGraph, isPotentialLocalImport, resolveModuleImport } from "./module-resolution.js";
 import { discoverProjectConfiguration } from "./project-config.js";

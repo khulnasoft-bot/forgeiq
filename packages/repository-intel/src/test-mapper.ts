@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { IndexedSourceFile, RelatedTest } from "@repo-intel/contracts";
+import type { IndexedSourceFile, RelatedTest } from "@forgeiq/contracts";
 import type { DependencyGraph } from "./module-resolution.js";
 
 function sourceStem(filePath: string): string {

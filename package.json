@@ -1,6 +1,6 @@
 {
-  "name": "repo-intelligence-foundation",
-  "version": "0.2.0",
+  "name": "forgeiq",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.27.0",
@@ -12,10 +12,10 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "verify": "pnpm typecheck && pnpm test && pnpm build",
-    "analyze": "pnpm --filter @repo-intel/cli start -- analyze",
-    "scan": "pnpm --filter @repo-intel/cli start -- scan",
-    "github-pr": "pnpm --filter @repo-intel/cli start -- github-pr",
-    "review": "pnpm --filter @repo-intel/cli start -- review"
+    "analyze": "pnpm --filter @forgeiq/cli start -- analyze",
+    "scan": "pnpm --filter @forgeiq/cli start -- scan",
+    "github-pr": "pnpm --filter @forgeiq/cli start -- github-pr",
+    "review": "pnpm --filter @forgeiq/cli start -- review"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",

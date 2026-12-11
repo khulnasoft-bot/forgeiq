@@ -1,70 +1,78 @@
-# Repository Intelligence Foundation
+# ForgeIQ
 
-**Release:** `v0.2.0`  
-**Purpose:** a TypeScript-first repository intelligence and code-review platform, with a local-first GitHub ingestion foundation.
+**AI Engineering Intelligence — Understand · Review · Test · Build**
 
-This release adds a changed-line code-review engine on top of the v0.1.1 repository intelligence foundation. It combines deterministic TypeScript AST/security checks with a provider-neutral AI review interface and strict evidence validation. It still does not execute repository code.
+**Current release:** `v0.2.1` · TypeScript monorepo · Node.js 22+
 
-## What works in v0.2.0
+ForgeIQ combines repository intelligence, deterministic code checks and evidence-validated AI review. The current release adds a real OpenAI-compatible model adapter, five specialist review passes, model routing and usage telemetry. AI calls are explicitly opt-in; a normal review remains local and deterministic.
 
-### AI code-review engine (v0.2.0)
+## v0.2.1 — AI Model Integration & Review Intelligence
 
-- Reviews changed TypeScript/JavaScript lines using the shared repository index and Git diff contracts.
-- Detects dynamic `eval`/`Function` execution, risky imported shell commands, interpolated SQL, possible hard-coded credentials, empty catch blocks, `@ts-ignore`, unsafe `as any`, and leftover `debugger` statements.
-- Emits structured findings with stable fingerprints, severity, category, confidence, exact evidence and remediation guidance.
-- Filters deterministic findings to changed lines to reduce unrelated repository noise.
-- Provides a provider-neutral AI review interface with changed-file source, related test/dependency/importer context and explicit prompt-injection boundaries.
-- Validates model output locally: file must be in the current diff, line must be changed, evidence must exist verbatim at the cited line range, severity/category must be allowed, and duplicates are discarded.
-- Degrades safely when an AI provider fails; deterministic results are preserved with a warning.
-- Produces JSON and Markdown review reports.
+Build status: [v0.2.1 verification report](docs/BUILD-STATUS-0.2.1.md) · [v0.2.0 historical report](docs/BUILD-STATUS-0.2.0.md)
 
-The default CLI runs deterministic rules only. No LLM provider, model API key or remote model call is configured by default. Integrations can implement `ReviewModelProvider` and pass it to `reviewRepository`. See [docs/REVIEW-ENGINE.md](docs/REVIEW-ENGINE.md).
+### AI model integration
 
-### Repository and monorepo intelligence
+- `OpenAICompatibleReviewProvider` calls an OpenAI Chat Completions-compatible endpoint using Node's native `fetch`; no vendor SDK dependency is required.
+- Uses Structured Outputs with a strict JSON Schema by default, with JSON mode available for compatible gateways that do not support schema-constrained output.
+- Supports custom API base URLs, configurable model names, request timeouts, bounded retries and output-token limits.
+- API keys are read from environment variables and are never accepted as CLI argument values or included in reports.
+- Token usage and request metadata are recorded when supplied by the model API. Cost is estimated only when the caller explicitly configures input/output token prices; ForgeIQ does not hard-code model prices.
+
+### Specialist review intelligence
+
+The reviewer can run five sequential specialist passes:
+
+1. **Security** — injection, authorization, secrets and trust-boundary issues.
+2. **Correctness** — logic errors, broken conditions, data corruption and edge cases.
+3. **Reliability** — error handling, resource lifecycle and concurrency failures.
+4. **Performance** — complexity, repeated I/O, unbounded work and avoidable overhead.
+5. **Testing** — missing tests, weak assertions and regression coverage gaps.
+
+- `ReviewModelRouter` can route specialist passes to different providers or models.
+- The default CLI makes up to five sequential model calls when `--ai` is enabled; `--max-model-calls` limits this number.
+- Findings are reconciled across passes. Duplicate evidence is merged while retaining the strongest severity and confidence.
+- Model output remains untrusted until the local validator verifies file membership, changed-line position, field limits, category/severity and exact source evidence.
+- Credentials and likely secret values are redacted from changed source and related context before external model submission. Static findings also mask credential evidence in reports.
+- Provider failures retain deterministic findings and are represented as warnings.
+
+### Review reports and telemetry
+
+- JSON and Markdown reports include static/AI finding counts and severity breakdowns.
+- Model telemetry includes provider, model, specialist, input/output/total tokens, latency and request ID.
+- Estimated USD cost is `null` unless prices for both input and output tokens were explicitly configured.
+- AI is off by default. No model API key is required for local deterministic checks.
+
+## Existing repository intelligence
+
+### Repository and monorepo analysis
 
 - Scans TypeScript/JavaScript source files without running package scripts or build tools.
-- Parses imports, re-exports, top-level symbols and source locations using the TypeScript Compiler API.
-- Resolves relative imports, TypeScript `paths` aliases, and workspace package imports.
+- Parses imports, re-exports, symbols and source locations using the TypeScript Compiler API.
+- Resolves relative imports, TypeScript `paths` aliases and workspace package imports.
 - Understands common `package.json#exports` forms, including conditional exports and subpath wildcards.
 - Reads pnpm workspace patterns and npm/Yarn `workspaces` patterns.
-- Builds workspace package dependency edges from dependencies, devDependencies and peerDependencies.
-- Associates source files with their owning workspace package.
-- Discovers root and nested `tsconfig*.json` files, including configurations that extend other configs.
+- Builds workspace dependency edges and records package ownership.
 
-### Persistent and incremental indexing
+### Persistent incremental indexing
 
-- Persists AST metadata snapshots under the user's OS cache directory, not inside the scanned repository.
-- Uses SHA-256 content hashes to reuse unchanged AST records and re-index changed files.
-- Rebuilds import and workspace dependency graphs on every scan so config changes are reflected immediately.
-- Removes deleted files from the next cache snapshot.
-- Supports `--cache-dir <path>` and `--no-cache`.
-- Cache snapshots store paths, hashes and AST metadata, not raw source contents.
-
-The scanner still reads and hashes indexed source files on each run to reliably detect content changes; cache hits avoid repeating AST parsing. This is incremental parsing, not a filesystem watch daemon.
+- Persists AST metadata under the user's OS cache directory, outside the scanned repository.
+- Uses SHA-256 hashes to reuse unchanged AST records and re-index changed files.
+- Rebuilds dependency graphs on every scan, invalidates deleted paths and supports `--cache-dir` / `--no-cache`.
+- Stores paths, hashes and AST metadata, not source contents.
 
 ### GitHub integration
 
-- Verifies GitHub webhook HMAC-SHA256 signatures using constant-time comparison.
-- Normalizes `pull_request` webhook payloads into a provider event contract.
-- Generates RS256 GitHub App JWTs and exchanges them for short-lived installation tokens.
-- Fetches pull-request metadata and file patches through an injectable GitHub REST client.
-- Handles pagination and reports when the configured file limit truncates the result.
-- Provides `repo-intel github-pr` for local pull-request ingestion using a token supplied through an environment variable.
+- Verifies webhook HMAC-SHA256 signatures against raw request bodies.
+- Normalizes `pull_request` event payloads.
+- Generates GitHub App RS256 JWTs and exchanges them for short-lived installation tokens.
+- Fetches pull request metadata and paginated file patches through an injectable REST client.
+- Provides `forgeiq github-pr` with environment-only token input.
 
-### Existing v0.1.0 workflows
-
-- Reads local Git status/diffs and `base...head` comparisons.
-- Extracts changed-line ranges, impacted consumers and related test candidates.
-- Produces JSON and Markdown repository context reports.
-
-## Requirements
+## Requirements and installation
 
 - Node.js 22 or newer.
-- pnpm 12.27.0 (pinned by the root `packageManager` field).
-- Git available on `PATH` for local diff analysis.
-- A GitHub token with repository read access for the `github-pr` command.
-
-Install and verify:
+- pnpm 12.27.0 (pinned in `packageManager`).
+- Git on `PATH` for local diff analysis.
 
 ```bash
 corepack enable
@@ -73,99 +81,132 @@ pnpm install
 pnpm verify
 ```
 
-Commit the generated `pnpm-lock.yaml` after the first install, then use `pnpm install --frozen-lockfile` in CI.
+The repository should commit the generated `pnpm-lock.yaml` after installing dependencies. CI should use `pnpm install --frozen-lockfile`.
 
 ## First run
 
 ```bash
-# Build a repository inventory and use the persistent cache.
+# Inventory the sample repository.
 pnpm scan -- --repo ./examples/sample-repo --format markdown
 
-# Disable the cache for a clean scan.
-pnpm scan -- --repo ./examples/sample-repo --no-cache
-
-# Choose a custom cache directory.
-pnpm scan -- --repo . --cache-dir ~/.cache/my-repo-index
-
-# Analyze a branch/commit range.
+# Analyze a commit/branch range.
 pnpm analyze -- --repo . --base origin/main --head HEAD --format json --out ./repo-context.json
 
-# Review changed lines (working tree vs HEAD).
-pnpm review -- --repo . --format markdown
+# Deterministic review only (does not call a model).
+pnpm review -- --repo . --base origin/main --head HEAD --format markdown
 
-# Review a committed PR range and emit JSON findings.
-pnpm review -- --repo . --base origin/main --head HEAD --format json --out ./review.json
+# Review with an OpenAI-compatible model.
+export OPENAI_API_KEY="<secret-from-your-secret-manager>"
+pnpm review -- --repo . \
+  --base origin/main --head HEAD \
+  --ai --model "<your-model-id>" \
+  --max-model-calls 5 \
+  --format json --out ./forgeiq-review.json
 
-# Show high-severity findings only.
-pnpm review -- --repo . --min-severity high
+# Use an OpenAI-compatible gateway instead of api.openai.com.
+pnpm review -- --repo . --ai --model "<your-model-id>" \
+  --base-url "https://<gateway-host>/v1" \
+  --api-key-env FORGEIQ_GATEWAY_KEY
+
+# Limit calls and set explicit token prices for estimated cost reporting.
+pnpm review -- --repo . --ai --model "<your-model-id>" \
+  --max-model-calls 2 \
+  --input-cost-per-1m 2.00 --output-cost-per-1m 8.00
 ```
 
-## GitHub pull-request ingestion
+Never pass API keys directly as CLI values or commit them. Use a secret manager or environment injection. When `--ai` is enabled, changed source and bounded related repository context are sent to the configured model endpoint after best-effort secret redaction. Review your organization's source-code disclosure policy before enabling external model calls.
 
-Create a token with the minimum required repository read permissions and put it in the environment. Do not pass the token as a command-line argument or commit it to a file.
-
-```bash
-export GITHUB_TOKEN="<token-from-your-secret-manager>"
-pnpm --filter @repo-intel/cli start -- github-pr \
-  --owner <owner> \
-  --repository <repository> \
-  --pull <number> \
-  --token-env GITHUB_TOKEN \
-  --format json \
-  --out ./pull-request-snapshot.json
-```
-
-The library API is exposed by `@repo-intel/github`:
-
-- `verifyGitHubWebhookSignature(rawBody, signatureHeader, secret)`
-- `parseGitHubPullRequestWebhook(eventName, payload, deliveryId)`
-- `fetchGitHubPullRequest({ owner, repository, pullNumber, token })`
-
-The webhook utilities validate and normalize events. The package also exports `createGitHubAppJwt` and `createGitHubInstallationToken` for short-lived RS256 App authentication and installation-token exchange. A deployment must still provide the HTTPS webhook receiver, secure private-key storage, durable queueing, delivery deduplication and retry handling. The adapter accepts the resulting token from the host instead of storing credentials itself.
-
-## CLI options
+## Model configuration
 
 | Option | Default | Description |
 |---|---|---|
-| `--repo <path>` | current directory | Local repository path for `scan` and `analyze` |
-| `--base <ref>` | none | Base Git ref; requires `--head` |
-| `--head <ref>` | none | Head Git ref; requires `--base` |
-| `--format <format>` | `markdown` | `markdown` or `json` |
-| `--out <path>` | stdout | Write report to a file |
-| `--max-files <n>` | `10000` | Maximum source files to index |
-| `--cache-dir <path>` | OS cache directory | Override the persistent cache directory |
-| `--no-cache` | false | Disable cache reads and writes |
-| `--owner <owner>` | none | GitHub owner for `github-pr` |
-| `--repository <repo>` | none | GitHub repository for `github-pr` |
-| `--pull <number>` | none | Pull request number |
-| `--token-env <name>` | `GITHUB_TOKEN` | Environment variable containing the token |
-| `--min-severity <level>` | `info` | Minimum review finding severity for the `review` command |
+| `--ai` | off | Enable model-backed specialist review. |
+| `--model <id>` | none | Required with `--ai`; may also use `FORGEIQ_MODEL`. |
+| `--api-key-env <name>` | `OPENAI_API_KEY` | Environment variable holding the API key. |
+| `--base-url <url>` | `https://api.openai.com/v1` | OpenAI-compatible API root; may also use `FORGEIQ_BASE_URL`. Remote URLs must use HTTPS. |
+| `--max-model-calls <n>` | `5` | Specialist pass limit from 1 to 5. Passes run sequentially. |
+| `--timeout-ms <n>` | `45000` | Per-request timeout from 1,000 to 180,000 ms. |
+| `--max-retries <n>` | `2` | Retry limit from 0 to 5 for network errors and transient HTTP statuses. |
+| `--max-output-tokens <n>` | `2500` | Model output budget from 128 to 16,000 tokens; may also use `FORGEIQ_MAX_OUTPUT_TOKENS`. |
+| `--structured-output <mode>` | `json_schema` | `json_schema` or `json_object`. |
+| `--input-cost-per-1m <usd>` | none | Explicit input-token price per million tokens. |
+| `--output-cost-per-1m <usd>` | none | Explicit output-token price per million tokens; configure together with input price. |
 
-GitHub App setup, permissions and host request flow are described in [docs/GITHUB-APP.md](docs/GITHUB-APP.md).
+The OpenAI-compatible adapter uses the Chat Completions endpoint and supports strict JSON Schema output. Some compatible gateways expose only JSON mode; configure `--structured-output json_object` in the CLI if needed. The adapter is intentionally SDK-free so additional providers can be added behind `ReviewModelProvider`.
+
+## Programmatic usage
+
+```ts
+import { reviewRepository, OpenAICompatibleReviewProvider, ReviewModelRouter } from "@forgeiq/reviewer";
+
+const defaultProvider = new OpenAICompatibleReviewProvider({
+  apiKey: process.env.OPENAI_API_KEY!,
+  model: process.env.FORGEIQ_MODEL!,
+  pricing: { inputUsdPerMillion: 2, outputUsdPerMillion: 8 }
+});
+
+// Optional: route a specialist to a dedicated model/provider.
+const provider = new ReviewModelRouter({
+  default: defaultProvider,
+  specialists: {
+    security: defaultProvider
+  }
+});
+
+const report = await reviewRepository(repositoryIndex, gitChangeSet, {
+  provider,
+  maxModelCalls: 5,
+  minSeverity: "low"
+});
+```
+
+`ReviewModelProvider` implementations return untrusted data. ForgeIQ rebuilds finding IDs and fingerprints locally, validates changed-line references and exact evidence, reconciles duplicates across specialist passes, and records provider usage only from the adapter's response metadata.
+
+## GitHub pull-request ingestion
+
+```bash
+export GITHUB_TOKEN="<read-only-token>"
+pnpm --filter @forgeiq/cli start -- github-pr \
+  --owner <owner> --repository <repository> --pull <number> \
+  --token-env GITHUB_TOKEN --format json --out ./pull-request-snapshot.json
+```
+
+The `@forgeiq/github` package exports `verifyGitHubWebhookSignature`, `parseGitHubPullRequestWebhook`, `fetchGitHubPullRequest`, `createGitHubAppJwt` and `createGitHubInstallationToken`. A hosted deployment still needs an HTTPS receiver, secure private-key storage, durable queueing, delivery deduplication and retry handling.
 
 ## Workspace packages
 
-- `@repo-intel/contracts` — shared versioned domain contracts.
-- `@repo-intel/git` — read-only local Git integration.
-- `@repo-intel/repository-intel` — scanner, AST indexer, module resolver, workspace graph, cache and context report.
-- `@repo-intel/github` — webhook signature/payload utilities and GitHub REST pull-request adapter.
-- `@repo-intel/reviewer` — changed-line rule engine, validated AI-provider interface and review report renderer.
-- `@repo-intel/cli` — local CLI and GitHub PR ingestion command.
+- `@forgeiq/contracts` — shared versioned domain and telemetry contracts.
+- `@forgeiq/git` — read-only local Git integration.
+- `@forgeiq/repository-intel` — scanner, AST indexer, module resolver, workspace graph, cache and context report.
+- `@forgeiq/github` — webhook and GitHub REST pull-request adapters.
+- `@forgeiq/reviewer` — deterministic rules, provider adapters, specialist routing, evidence validation and reporting.
+- `@forgeiq/cli` — `forgeiq` developer CLI.
 
 ## Safety boundaries
 
-- The scanner does not execute repository scripts, package lifecycle hooks, tests or build commands.
-- Git commands run through `execFile` without a shell and are limited to fixed read-only commands.
-- GitHub tokens are supplied at runtime and are never serialized into snapshots.
-- Webhook signatures are verified against the raw request body before payload processing.
-- Repository content and webhook payloads are untrusted input for future AI workflows.
-- This release does not publish PR comments, push branches, approve or merge pull requests.
+- Repository scanning does not execute package scripts, tests, build tools or lifecycle hooks.
+- Model calls are opt-in. Do not enable them unless the configured provider is approved to receive the changed code/context.
+- Secret redaction is best-effort, not a guarantee; inspect source and follow organizational data policies.
+- API keys are read from environment variables and are never serialized into review results.
+- Remote model base URLs must use HTTPS; plain HTTP is allowed only for localhost development.
+- Model findings are advisory and cannot apply patches, push branches, approve or merge pull requests.
+- A clean report does not prove that code is correct or secure.
 
-## v0.2.0 limitations and next exit criteria
+## v0.2.1 verification and limitations
 
-1. Add a production LLM provider adapter with managed secrets, timeout/retry policy and token/cost budgets.
-2. Expand multi-language static analysis and build a labeled finding-quality benchmark.
-3. Add PR comment publishing with idempotency, inline diff-position mapping and review reconciliation.
-4. Add CI status checks and configurable severity gates.
-5. Validate on real repositories with human-reviewed precision/recall measurements.
-6. Complete hosted GitHub webhook receiver, durable queue and deployment integration.
+- [x] Native-fetch OpenAI-compatible Chat Completions adapter.
+- [x] Strict JSON Schema and optional JSON mode.
+- [x] Bounded timeout (including response-body reads), redirect rejection and transient-failure retries.
+- [x] Configurable model output-token budget.
+- [x] Five specialist review passes and per-specialist model routing.
+- [x] Cross-pass finding reconciliation and evidence validation.
+- [x] Best-effort source/context secret redaction.
+- [x] Token, latency, request ID and optional cost telemetry.
+- [x] CLI opt-in model configuration with environment-only credentials.
+- [x] End-to-end reviewer integration test using the actual adapter class and mocked HTTP transport.
+- [x] Configurable maximum output-token budget.
+- [ ] Live provider call with an explicitly configured account/model.
+- [ ] Labeled golden dataset and human-reviewed precision/recall gates.
+- [ ] PR inline-comment publishing, CI status checks and hosted webhook worker.
+
+Verification: TypeScript project-reference build passed; all 51 automated tests passed; the full CLI completed a review against a local mock provider and emitted an evidence-validated AI finding with model telemetry. Provider tests use mocked transports; no live API key or paid model call was used in this build environment.

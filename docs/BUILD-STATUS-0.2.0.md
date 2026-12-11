@@ -1,25 +1,21 @@
-# v0.2.0 Build Status — AI Code Reviewer Engine
+# ForgeIQ v0.2.0 Build Status — AI Code Reviewer Engine
 
 ## Implemented
 
-- New `@repo-intel/reviewer` workspace package.
-- Shared `CodeReviewResult` and `ReviewFinding` contracts.
-- Changed-line TypeScript/JavaScript AST analysis and credential heuristics.
-- Security, correctness, reliability and maintainability starter rules.
-- Optional provider-neutral AI interface, repository-context packaging and strict finding validation.
-- JSON/Markdown review output and `review` CLI command.
-- CLI severity filter.
+- Deterministic changed-line TypeScript/JavaScript review package.
+- Starter security, correctness, reliability and maintainability checks.
+- Structured findings and local validation for provider-supplied findings.
+- JSON and Markdown review reports and the `forgeiq review` CLI command.
+- Severity filtering and provider-neutral AI extension contracts.
 
 ## Verification
 
 - TypeScript project-reference build: passed.
-- Package test suites: 30 tests passed.
-- Manual temporary-Git-repository smoke test: passed; detected `eval()` and `as any` on changed lines and emitted both JSON and Markdown.
-- pnpm/Turborepo orchestration: not run because pnpm is not installed in the execution environment. Direct TypeScript project-reference compilation and Node test runner were used.
+- Automated tests at the v0.2.0 release point: 30 passed.
+- Manual temporary-Git-repository smoke test: passed.
 
-## Explicit limitations
+## Limitations at v0.2.0
 
-- No built-in model adapter or external API call is configured; AI integration is an injectable interface.
-- Rule coverage is an initial TypeScript/JavaScript set, not comprehensive SAST.
-- No PR comments, CI checks, test execution, patch application, or autonomous changes.
-- Live GitHub end-to-end deployment is not part of this milestone.
+- No built-in LLM provider was configured. The CLI ran deterministic checks only.
+- No remote model requests, PR comments, CI status checks or autonomous patch application.
+- Rule coverage was an initial TypeScript/JavaScript baseline, not comprehensive SAST.

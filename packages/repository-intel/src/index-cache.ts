@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { IndexedSourceFile } from "@repo-intel/contracts";
+import type { IndexedSourceFile } from "@forgeiq/contracts";
 
 const CACHE_SCHEMA_VERSION = 1;
 
@@ -23,9 +23,9 @@ export interface LoadedIndexCache {
 }
 
 function defaultCacheRoot(): string {
-  if (process.env.LOCALAPPDATA) return path.join(process.env.LOCALAPPDATA, "repo-intel", "cache");
-  if (process.env.XDG_CACHE_HOME) return path.join(process.env.XDG_CACHE_HOME, "repo-intel");
-  return path.join(os.homedir(), ".cache", "repo-intel");
+  if (process.env.LOCALAPPDATA) return path.join(process.env.LOCALAPPDATA, "forgeiq", "cache");
+  if (process.env.XDG_CACHE_HOME) return path.join(process.env.XDG_CACHE_HOME, "forgeiq");
+  return path.join(os.homedir(), ".cache", "forgeiq");
 }
 
 export function getIndexCachePath(repositoryRoot: string, cacheDirectory?: string): string {
