@@ -1,83 +1,92 @@
 # GitHub App Integration Contract
 
-This document describes how a host service should use the `@forgeiq/github` package. v0.1.1 ships the cryptographic and REST building blocks; it does not ship a hosted webhook server.
+This document describes how a host service should use the `@forgeiq/github` package. ForgeIQ provides cryptographic and REST building blocks plus a queue-worker orchestration contract; it does not ship a hosted webhook server, database or queue backend.
 
 ## App configuration
 
-Create a GitHub App and configure a webhook secret. Grant only the repository permissions needed for the initial workflow:
+Create a GitHub App and configure a webhook secret. Grant only the repository permissions needed for the review workflow:
 
 - Metadata: read.
 - Contents: read.
-- Pull requests: read.
+- Pull requests: read, for PR metadata and file patches.
+- Pull requests: write, for publishing review comments.
 
-Subscribe to the `pull_request` event. Start with `opened`, `synchronize`, `reopened` and `ready_for_review`; the normalizer also accepts edited/closed/draft lifecycle actions so the host can decide how to handle them.
+Subscribe to the `pull_request` event. The review worker queues `opened`, `synchronize`, `reopened` and `ready_for_review`. Other actions are normalized but not queued by the default intake.
 
-Store the App ID, private key and webhook secret in a secret manager. Do not put these values in repository configuration, index snapshots, logs or PR report output.
+Store the App ID, private key and webhook secret in a secret manager. Do not put these values in repository configuration, job payloads, index snapshots, logs or PR report output.
 
-## Request handling order
+## Webhook intake and durable delivery
 
-1. Read the exact raw HTTP request body as bytes.
+1. Read the exact raw HTTP request body as bytes. Do not parse and re-serialize it before signature verification.
 2. Read `x-hub-signature-256`, `x-github-event` and `x-github-delivery`.
-3. Call `verifyGitHubWebhookSignature(rawBody, signatureHeader, webhookSecret)` before JSON parsing. Reject invalid signatures.
-4. Parse JSON and call `parseGitHubPullRequestWebhook(eventName, payload, deliveryId)`.
-5. Reject or ignore actions that do not need a new analysis run. Use `deliveryId` as the idempotency key in a durable store.
-6. Use the normalized `installationId` to request a short-lived token.
-7. Queue the normalized event plus token reference/secure token material for a worker. Do not put long-lived private keys in queue messages.
-8. In the worker, call `fetchGitHubPullRequest` with the short-lived token. Persist the snapshot keyed by repository identity, PR number and head SHA.
-9. Before expensive work or publishing future comments, verify that the PR head SHA is still current so out-of-order webhook delivery cannot publish stale results.
+3. Call `acceptGitHubPullRequestWebhook({ rawBody, signatureHeader, eventName, deliveryId, webhookSecret, enqueue })`.
+4. The intake helper verifies the HMAC before parsing, normalizes the event, and passes only supported review actions to `enqueue`.
+5. Implement `enqueue` using a durable unique constraint on the GitHub delivery ID. Prefer one database transaction that writes the inbox/deduplication row and an outbox job. Return `{ accepted: false }` for an already-recorded delivery.
+6. Acknowledge the webhook only after the transaction has committed. If persistence fails, return a retryable HTTP error so GitHub can redeliver it.
 
-## Example host-side flow
+The queue job stores the normalized event and delivery ID only. Do not put the App private key or installation token in the message.
+
+## Worker integration
+
+Call `processGitHubPullRequestReviewJob` from a durable queue consumer:
 
 ```ts
 import {
-  createGitHubInstallationToken,
-  fetchGitHubPullRequest,
-  parseGitHubPullRequestWebhook,
-  verifyGitHubWebhookSignature
+  processGitHubPullRequestReviewJob
 } from "@forgeiq/github";
 
-// rawBody must be the exact bytes received by the HTTP server.
-const signatureHeader = String(request.headers["x-hub-signature-256"] ?? "");
-const eventName = String(request.headers["x-github-event"] ?? "");
-const deliveryId = String(request.headers["x-github-delivery"] ?? "");
-const valid = verifyGitHubWebhookSignature(
-  rawBody,
-  signatureHeader,
-  secrets.githubWebhookSecret
-);
-if (!valid) throw new Error("Invalid GitHub webhook signature");
-
-const event = parseGitHubPullRequestWebhook(
-  eventName,
-  JSON.parse(rawBody.toString("utf8")),
-  deliveryId
-);
-
-if (event.installationId === null) throw new Error("Missing GitHub App installation");
-
-const installation = await createGitHubInstallationToken({
+const result = await processGitHubPullRequestReviewJob({
+  job,
   appId: secrets.githubAppId,
   privateKey: secrets.githubAppPrivateKey,
-  installationId: event.installationId
+  publisherLogin: secrets.githubAppLogin,
+  analyze: async ({ snapshot, installationToken }) => {
+    // Check out snapshot.pullRequest.head.sha in a clean isolated workspace.
+    // Build the repository index and change set, then run the normal ForgeIQ reviewer.
+    // Never execute untrusted PR package lifecycle scripts during source inspection.
+    return runForgeIQReview({
+      snapshot,
+      installationToken,
+      exactBaseSha: snapshot.pullRequest.base.sha,
+      exactHeadSha: snapshot.pullRequest.head.sha
+    });
+  }
 });
 
-const snapshot = await fetchGitHubPullRequest({
-  owner: event.repository.owner,
-  repository: event.repository.name,
-  pullNumber: event.pullRequest.number,
-  token: installation.token
-});
+// Acknowledge terminal results. Let thrown transient errors reach the queue retry policy.
+if (result.status === "completed" || result.status === "closed"
+    || result.status === "draft" || result.status === "stale"
+    || result.status === "skipped" || result.status === "ignored") {
+  await queue.ack(job);
+}
 ```
 
-The example intentionally leaves HTTP framework details, secret-manager APIs, durable queue calls and database persistence to the host application. Keep the installation token short-lived and in memory where possible; if a queue boundary requires it, use encrypted ephemeral secret storage rather than plain queue payloads.
+Set `publisherLogin` to the GitHub bot login that appears as the author of ForgeIQ reviews. The publisher uses it with the head-SHA marker to distinguish its own previous reviews from reviews written by other users or Apps; it does not call `GET /user`.
 
-## Required production hardening for v0.1.2
+The `analyze` callback is the host's integration point for isolated checkout and the existing reviewer. It must return a `CodeReviewResult` whose `git.base` and `git.head` exactly match the supplied snapshot. The worker rejects mismatched results before publishing. Installation tokens are short-lived and passed to the callback in memory; do not persist them to the queue.
 
-- HTTPS-only webhook receiver with raw-body support and request-size limits.
-- Delivery ID uniqueness constraint and duplicate-delivery handling.
-- Durable queue with retries, dead-letter handling and observability.
-- Secure private-key storage, rotation and access audit.
-- Per-installation/repository permission checks and tenant isolation.
-- Rate-limit handling and bounded PR file pagination.
-- Current-head-SHA check before storing final results or publishing comments.
-- Integration tests for duplicate, stale, malformed, unauthorized and out-of-order events.
+If the host needs to construct credentials itself, `createGitHubInstallationToken` can be called directly and its token supplied only to the in-process checkout/review step. The worker uses this helper by default.
+
+## Queue reliability contract
+
+The host queue must provide:
+- Durable enqueue with unique delivery IDs.
+- Atomic claim/lease semantics so concurrent consumers do not process the same job simultaneously.
+- Bounded retry with backoff for transient GitHub/network failures.
+- Dead-lettering and operator visibility after retry exhaustion.
+- Acknowledgement of terminal outcomes: ignored, closed, draft, stale and truncated-file skip.
+- No acknowledgement when the worker throws before completing; retry according to the queue policy.
+
+The review publisher independently checks the current PR head before submitting, but host queue idempotency remains mandatory for concurrent jobs and retries. If the review POST succeeds but the subsequent freshness read fails, the publisher returns `published_freshness_unknown` with the review ID rather than implying that submission failed.
+
+## Security requirements
+
+- Use a secret manager and rotate App private keys and webhook secrets.
+- Enforce installation/repository tenant boundaries before processing.
+- Keep App private keys and tokens out of logs and durable job payloads.
+- Check out the exact head SHA in a disposable workspace. Never execute PR code to produce a static source index.
+- Keep automated reviews advisory by default. ForgeIQ does not approve or merge PRs.
+
+## Scope boundary
+
+This package supplies the intake and worker orchestration logic, not a production deployment. The HTTP server, database schema/adapter, transactional outbox, queue/lease backend, isolated checkout sandbox, observability stack and live GitHub App deployment remain host responsibilities.

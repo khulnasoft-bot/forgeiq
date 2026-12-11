@@ -5,3 +5,29 @@ export type { FetchGitHubPullRequestOptions, GitHubFetch } from "./pull-request.
 
 export { createGitHubAppJwt, createGitHubInstallationToken, GitHubAppAuthError } from "./app-auth.js";
 export type { CreateGitHubInstallationTokenOptions, GitHubInstallationToken, GitHubTokenFetch } from "./app-auth.js";
+
+export { mapReviewFindingsToGitHubComments, publishGitHubPullRequestReview, GitHubReviewPublishError } from "./review-publisher.js";
+export type {
+  GitHubAutomatedReviewEvent,
+  GitHubReviewApiResponse,
+  GitHubReviewComment,
+  GitHubReviewFetch,
+  MapReviewFindingsOptions,
+  PublishGitHubPullRequestReviewOptions,
+  PublishGitHubPullRequestReviewResult
+} from "./review-publisher.js";
+
+export {
+  acceptGitHubPullRequestWebhook,
+  processGitHubPullRequestReviewJob,
+  GitHubWebhookIntakeError,
+  GitHubReviewWorkerError
+} from "./worker.js";
+export type {
+  AcceptGitHubPullRequestWebhookOptions,
+  AcceptGitHubPullRequestWebhookResult,
+  GitHubPullRequestReviewJob,
+  GitHubPullRequestReviewWorkerDependencies,
+  ProcessGitHubPullRequestReviewJobOptions,
+  ProcessGitHubPullRequestReviewJobResult
+} from "./worker.js";
