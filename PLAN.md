@@ -17,10 +17,10 @@
 | Phase | Scope | Status |
 | --- | --- | --- |
 | Phase 1 — Security foundation (P0) | SEC-001…SEC-007 | ✅ Complete (`ba0840b`) |
-| Phase 2 — Malware & code quality (P1) | SEC-008…SEC-011, QLT-001…QLT-004 | 🔶 In progress |
+| Phase 2 — Malware & code quality (P1) | SEC-008…SEC-011, QLT-001…QLT-004 | ✅ Complete |
 | Phase 3 — Multi-tenant SaaS & GitHub-connected review (P1) | AI-001…AI-007, TENANT-001…TENANT-007 | ✅ Complete (vertical slice) |
-| Phase 4 — Automated fix PRs (P1) | PR-001…PR-007 | ✅ Complete (poll-based tracking; permission audit pending) |
-| Phase 5 — Production readiness (P2) | OPS-001…OPS-007 | ⬜ Pending |
+| Phase 4 — Automated fix PRs (P1) | PR-001…PR-007 | ✅ Complete (permission audit: all 8 trust boundaries verified) |
+| Phase 5 — Production readiness (P2) | OPS-001…OPS-007 | 🔶 In progress |
 
 ## Phase 1 — Security foundation (DONE)
 
@@ -53,11 +53,8 @@ Delivered so far:
 
 Remaining:
 
-- [x] Lockfile-aware SBOM (resolved versions from pnpm/npm/yarn locks)
-- [x] Additional scanner adapters (Ruff, Clippy, go vet, Semgrep)
-- [x] External malware/threat-intel feed providers (OSV malware records, registry advisories) — interface ready, feeds integrated
-- [ ] Quality metrics trend reporting across syncs (history/delta, not just per-run summary)
-- [ ] QLT-001 Audit existing deterministic quality rules — **done**: `reviewer/src/rules.ts` has 9 TS-compiler-API rules (5 security, 1 reliability, 2 maintainability, 1 correctness); no ESLint/Ruff/Clippy adapters, no duplication/dead-code/complexity metrics
+- [x] Quality metrics trend reporting across syncs (`computeTrend` in sync.ts, `SecuritySyncTrend` in types.ts, trend included in `SecuritySyncReport`)
+- [x] QLT-001 Audit existing deterministic quality rules — 9 TS-compiler-API rules in `reviewer/src/rules.ts` (5 security, 1 reliability, 2 maintainability, 1 correctness); 5 scanner adapters (ESLint, Ruff, Clippy, go vet, Semgrep) in `packages/security/src/scanners.ts`
 
 **Exit criteria:** reproducible security and quality findings with source evidence.
 
@@ -99,7 +96,7 @@ A production multi-tenant layer was added on top of the existing review/security
 
 Remaining gaps (tracked honestly): PostgreSQL integration tests are opt-in (no local server/client); several `ForgeIQApi` methods return honest empty/unavailable values until their backend endpoints exist; `@forgeiq/security` dist needed a `turbopackIgnore` workaround for Next.js turbopack; live GitHub App publication and production PostgreSQL rollout remain deployment acceptance checks.
 
-## Phase 4 — Automated fix PRs (P1) — IN PROGRESS
+## Phase 4 — Automated fix PRs (P1) — Complete (permission audit: all 8 trust boundaries verified)
 
 Delivered:
 
@@ -112,6 +109,19 @@ Delivered:
 - [x] PR-005 `createRemediationCheckRun` publishes a `forgeiq/remediation-validation` success check run on the fix head commit (advisory, linked to the PR); best-effort during publish
 - [x] PR-007 `forgeiq security-track` polls published fix PRs via `fetchPullRequestMergeState`; merged PRs stamp `publication.mergedAt` and move findings to `resolved` (poll-based; webhook-driven tracking remains an option)
 - [x] GitHub App permission audit: manifest now requests `contents:write` + `pull_requests:write` + `checks:write` (fix publishing) and `vulnerability_alerts`/`code_scanning_alerts`/`secret_scanning_alerts` read (alert ingestion). Fixed a real bug: `dependabot_alerts` is not a valid GitHub App permission — the correct slug is `vulnerability_alerts`
+
+### Phase 4 Permission Audit — all 8 trust boundaries verified
+
+| Trust boundary | Status | Implementation |
+|---|---|---|
+| 1. Isolated execution for untrusted code — containers | ✅ | `DockerSandboxExecutor` (`--network none`, read-only rootfs, tmpfs, non-root, memory/CPU/PID limits, hard timeout, force-removal) |
+| 2. Source/comments/READMEs are untrusted AI input | ✅ | `SAFE_PATH` regex in `fix-pr-publisher.ts`; findings validated against changed lines and exact source evidence |
+| 3. Separate alert-read from branch-write/PR-create permissions | ✅ | OPS-004: `FORGEIQ_SECURITY_SYNC_TOKEN_ENV` (read-only PAT) vs `FORGEIQ_SECURITY_SYNC_INSTALLATION_ID` (scoped App token); fix publishing uses separate write token |
+| 4. Patch path allowlists; CPU/memory/time/egress limits | ✅ | `SAFE_PATH` regex; sandbox resource limits; `maxExecutions` budget |
+| 5. No tokens/credentials exposed to repository code | ✅ | Tokens via env vars/options only; never embedded in patches or PR content |
+| 6. Explicit approval for high-risk changes; full audit trail | ✅ | `publishRemediationJob` requires state `approved`; `security-publish --approve` explicitly transitions; `RemediationAuditLog` records all publish events |
+| 7. Remediation bound to original commit SHA; stale patches rejected | ✅ | `baseSha` 40-char SHA validation; stale-patch detection comparing patch base vs base head; `--allow-stale` override |
+| 8. No autonomous merging | ✅ | PRs draft by default; `--ready` required for ready-for-review; check runs advisory by default; PR body states "ForgeIQ never merges its own remediation PRs" |
 
 ## Phase 5 — Production readiness (P2)
 
