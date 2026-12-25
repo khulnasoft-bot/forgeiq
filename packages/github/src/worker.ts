@@ -175,10 +175,20 @@ export interface ProcessGitHubPullRequestReviewJobOptions {
     tokenExpiresAt: string;
     signal?: AbortSignal;
   }) => Promise<CodeReviewResult>;
+  /**
+   * Optional validated-result hook invoked after SHA validation while the
+   * caller still owns its lease. Tenant persistence uses this to store the
+   * review run, specialists, findings and usage telemetry before publication.
+   */
+  onReviewAnalyzed?: (input: {
+    job: GitHubPullRequestReviewJob;
+    snapshot: GitHubPullRequestSnapshot;
+    result: CodeReviewResult;
+  }) => Promise<void>;
 }
 
 export type ProcessGitHubPullRequestReviewJobResult =
-  | { status: "ignored"; reason: "unsupported_action"; deliveryId: string }
+  | { status: "ignored"; reason: "unsupported_action" | "already_processed"; deliveryId: string }
   | { status: "closed" | "draft"; deliveryId: string; headSha: string }
   | {
       status: "stale";
@@ -299,6 +309,10 @@ export async function processGitHubPullRequestReviewJob(
       "Analyzer result SHA mismatch. Expected base " + snapshot.pullRequest.base.sha
       + " and head " + snapshot.pullRequest.head.sha + ". Refusing to publish."
     );
+  }
+
+  if (options.onReviewAnalyzed) {
+    await options.onReviewAnalyzed({ job, snapshot, result: review });
   }
 
   // Re-check ownership immediately before the irreversible publication request.

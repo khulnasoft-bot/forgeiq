@@ -27,7 +27,7 @@ export interface LiveDashboard {
 export interface PlatformStatus {
   mode: "live" | "unavailable";
   database: { configured: boolean; reachable: boolean; error?: string };
-  auth: { mode: "local-dev" | "unconfigured"; role: string | null; productionIdentityIntegration: false };
+  auth: { mode: "local-dev" | "identity-provider" | "unconfigured"; role: string | null; productionIdentityIntegration: boolean };
   github: { appConfigured: boolean; publishTokenConfigured: boolean };
   aiReview: { optIn: boolean; providerConfigured: boolean; provider: string | null; model: string | null };
   capabilities: Record<string, DataAvailability>;
@@ -48,7 +48,7 @@ export async function getPlatformStatus(): Promise<PlatformStatus> {
     auth: {
       mode: config.authMode,
       role: config.authMode === "local-dev" ? (process.env.FORGEIQ_WEB_DEV_ROLE?.trim().toLowerCase() || "read-only") : null,
-      productionIdentityIntegration: false,
+      productionIdentityIntegration: config.authMode === "identity-provider",
     },
     github: { appConfigured: config.githubAppConfigured, publishTokenConfigured: config.githubPublishTokenConfigured },
     aiReview: {
@@ -79,23 +79,33 @@ function unavailableMetric(
   return { id, label, value: null, availability: "unavailable", hint, href };
 }
 
-export async function getLiveDashboard(): Promise<LiveDashboard> {
+export async function getLiveDashboard(organizationId?: string | null): Promise<LiveDashboard> {
   const pool = requirePool();
   try {
-    const [security, queue] = await Promise.all([getSecurityOverview(), getQueueOverview()]);
+    const [security, queue] = await Promise.all([
+      getSecurityOverview(organizationId),
+      getQueueOverview({ organizationId }),
+    ]);
+    const orgParams: unknown[] = [];
+    let orgCondition = "";
+    if (organizationId) {
+      orgParams.push(organizationId);
+      orgCondition = `WHERE organization_id = $1`;
+    }
     const counts = await pool.query<{
       remediation_pending: string;
       remediation_states: { state: string; count: number }[] | null;
     }>(
       `SELECT
-         (SELECT count(*)::text FROM remediation_jobs WHERE state IN ('planned','patch-generated','validating','validated','approved')) AS remediation_pending,
+         (SELECT count(*)::text FROM remediation_jobs ${orgCondition} AND state IN ('planned','patch-generated','validating','validated','approved')) AS remediation_pending,
          (SELECT json_agg(json_build_object('state', state, 'count', total) ORDER BY state)
-            FROM (SELECT state, count(*)::int AS total FROM remediation_jobs GROUP BY state) AS grouped) AS remediation_states`
+            FROM (SELECT state, count(*)::int AS total FROM remediation_jobs ${orgCondition} GROUP BY state) AS grouped) AS remediation_states`,
+      orgParams
     );
     const row = counts.rows[0];
     const [trackedRepositories, audit] = await Promise.all([
-      countTrackedRepositories(pool),
-      listPlatformAuditEvents({ limit: 8, offset: 0 })
+      countTrackedRepositories(pool, organizationId),
+      listPlatformAuditEvents({ limit: 8, offset: 0, organizationId: organizationId ?? undefined }),
     ]);
 
     const metrics: LiveMetric[] = [
@@ -182,13 +192,20 @@ export async function getLiveDashboard(): Promise<LiveDashboard> {
  * table in the engine, so this intentionally does not report "connected
  * repositories" — it reports repositories with observed activity.
  */
-export async function countTrackedRepositories(pool: import("pg").Pool): Promise<number> {
+export async function countTrackedRepositories(pool: import("pg").Pool, organizationId?: string | null): Promise<number> {
+  const orgParams: unknown[] = [];
+  let orgCondition = "";
+  if (organizationId) {
+    orgParams.push(organizationId);
+    orgCondition = `WHERE organization_id = $1`;
+  }
   const result = await pool.query<{ count: string }>(
     `SELECT count(*)::text AS count FROM (
-       SELECT repository FROM security_findings
+       SELECT repository FROM security_findings ${orgCondition}
        UNION
-       SELECT repository FROM remediation_jobs
-     ) AS tracked`
+       SELECT repository FROM remediation_jobs ${orgCondition}
+     ) AS tracked`,
+    orgParams
   );
   return Number(result.rows[0]?.count ?? 0);
 }

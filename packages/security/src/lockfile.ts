@@ -40,7 +40,7 @@ export async function resolveLockfileVersions(
 ): Promise<LockfileResolution[]> {
   const resolutions: LockfileResolution[] = [];
   for (const name of LOCKFILE_PATHS) {
-    const lockfilePath = path.join(root, name);
+    const lockfilePath = path.join(/* turbopackIgnore: true */ root, name);
     let raw: string;
     try {
       raw = await readFile(lockfilePath, "utf8");

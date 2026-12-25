@@ -2,25 +2,34 @@
 
 Server-only application service layer between the Next.js web console and the
 ForgeIQ PostgreSQL stores. Browser components never import this directory
-directly; they call the `/api/forgeiq/*` route handlers or receive data from a
-server component.
+directly; they call the `/api/forgeiq/*` and `/api/auth/*` route handlers or
+receive data from a server component.
 
 ```
 Browser / RSC
    │
    ▼
-app/api/forgeiq/*            routeHandler: request id, logs, errors, origin check
+app/api/forgeiq/*  app/api/auth/*   routeHandler: request id, logs, errors, origin check
    │
    ▼
 lib/forgeiq/services/*       ForgeIQ application service layer
+   ├─ config.ts              auth modes, GitHub OAuth, demo flag, secrets/TTL
+   ├─ auth.ts                permissions, principal, org role guards
+   ├─ sessions.ts            opaque sessions, active-org validation, principals
+   ├─ oauth.ts               GitHub OAuth login/callback/link helpers
+   ├─ github-app.ts          GitHub App credentials + short-lived installation tokens
+   ├─ audit.ts               platform audit table + remediation_audit
+   ├─ dashboard.ts           live metrics + platform status
    ├─ security.ts            PostgresSecurityFindingsStore + read queries
    ├─ remediation.ts         PostgresRemediationJobStore + publishRemediationJob
    ├─ operations.ts          PostgresGitHubReviewQueue + queue read queries
-   ├─ audit.ts               platform audit table + remediation_audit
-   └─ dashboard.ts           live metrics derived from the above
+   ├─ organizations.ts       orgs, members, invitations (tenant-scoped)
+   ├─ installations.ts       GitHub installations, repos, sync, status
+   ├─ reviews.ts             pull requests, review runs, review detail
+   └─ ai-usage.ts            AI usage aggregations
    │
    ▼
-ForgeIQ PostgreSQL           (existing package-managed tables)
+ForgeIQ PostgreSQL           migration 007 multi-tenant schema + existing tables
 ```
 
 ## Reused ForgeIQ packages
@@ -30,67 +39,102 @@ ForgeIQ PostgreSQL           (existing package-managed tables)
 | Security findings store, types | `@forgeiq/security` (`PostgresSecurityFindingsStore`, `SecurityFinding`) |
 | Remediation job store, state machine, publish | `@forgeiq/remediation` (`PostgresRemediationJobStore`, `transition`, `publishRemediationJob`, `PostgresRemediationAuditLog`) |
 | Review queue snapshot + dead-letter replay | `@forgeiq/github` (`PostgresGitHubReviewQueue.getOperationalSnapshot`, `requeueDeadLetter`) |
+| GitHub platform store (installations, repos, review runs, usage) | `@forgeiq/github` (`GitHubPlatformStore`) |
 | Severity contract | `@forgeiq/contracts` (`ReviewSeverity`) |
+
+## Authentication
+
+ForgeIQ supports two server-authoritative auth adapters:
+
+- **`identity-provider`** — GitHub OAuth authorization-code flow. Sessions are opaque 256-bit tokens; PostgreSQL stores the SHA-256 hash, expiry and revocation state. Enabled whenever GitHub OAuth client credentials and PostgreSQL are configured (even outside production).
+- **`local-dev`** — an explicit local operator (default outside production), role from `FORGEIQ_WEB_DEV_ROLE` (default `read-only`).
+- **`unconfigured`** — production without an identity provider fails closed with `AUTH_NOT_CONFIGURED`; no homemade password auth.
+
+Demo mode requires explicit `FORGEIQ_DEMO_MODE=true` and is never a silent fallback.
 
 ## Environment variables
 
 | Variable | Purpose |
 | --- | --- |
-| `FORGEIQ_POSTGRES_URL` (or `DATABASE_URL`) | PostgreSQL connection for all live reads/writes. Absent → every screen shows **Unavailable**, never fabricated numbers. |
-| `FORGEIQ_WEB_AUTH_MODE` | `local-dev` (default outside production) or `unconfigured`. Production always resolves to `unconfigured` until a real identity provider is wired — privileged routes then fail closed with `AUTH_NOT_CONFIGURED`. |
-| `FORGEIQ_WEB_DEV_ROLE` | Local-dev role: `owner`, `admin`, `developer`, `security-reviewer`, `read-only` (default). |
-| `FORGEIQ_GITHUB_PUBLISH_TOKEN` | Server-only token used to publish an approved remediation fix PR. Absent → `GITHUB_NOT_CONFIGURED`. |
-| `FORGEIQ_REMEDIATION_BASE_REF` | Base branch for fix PRs and staleness checks (default `main`). |
-| `FORGEIQ_SECURITY_GATE_SEVERITY` | Gate threshold (default `high`). |
-| `FORGEIQ_SECURITY_STALE_DAYS` | Age before an open finding is reported stale (default `14`). |
-| `FORGEIQ_AI_REVIEW_OPT_IN` | AI review stays opt-in; being configured is not enough. |
+| `FORGEIQ_POSTGRES_URL` (or `DATABASE_URL`) | PostgreSQL connection for all live reads/writes. Absent → live screens show **Unavailable**, never fabricated numbers. |
+| `FORGEIQ_GITHUB_OAUTH_CLIENT_ID` / `FORGEIQ_GITHUB_OAUTH_CLIENT_SECRET` | GitHub OAuth client for console sign-in. Distinct from the GitHub App used for repository access. |
+| `FORGEIQ_GITHUB_OAUTH_REDIRECT_URI` | Optional OAuth redirect override. |
+| `FORGEIQ_SESSION_SECRET` | Session / state signing secret (at least 16 characters). |
+| `FORGEIQ_SESSION_TTL_SECONDS` | Session lifetime in seconds (default 28800). |
+| `FORGEIQ_WEB_AUTH_MODE` | `local-dev`, `identity-provider` or `unconfigured`. |
+| `FORGEIQ_WEB_DEV_ROLE` | Local-dev role (default `read-only`). |
+| `FORGEIQ_DEMO_MODE` | `true` enables the demo adapter explicitly. |
+| `FORGEIQ_GITHUB_APP_ID` / `FORGEIQ_GITHUB_APP_PRIVATE_KEY[_FILE]` | GitHub App credentials for repository access (short-lived installation tokens only). |
+| `FORGEIQ_GITHUB_APP_SLUG` | GitHub App slug for install links. |
+| `FORGEIQ_GITHUB_WEBHOOK_SECRET` | GitHub webhook signing secret. |
+| `FORGEIQ_WEBHOOK_PUBLIC_URL` | Public webhook URL for health reporting. |
+| `FORGEIQ_INTERNAL_SECRET` | Optional trusted server-to-server bearer secret for internal mutations. |
 
 ## Routes
 
+### Authentication
 | Method | Route | Permission | Notes |
 | --- | --- | --- | --- |
-| GET | `/api/forgeiq/status` | none (capability metadata only) | DB reachability, auth mode, configured integrations. |
-| GET | `/api/forgeiq/dashboard` | `dashboard:read` | Live metrics; unsupported metrics return `value: null`, `availability: "unavailable"`. |
-| GET | `/api/forgeiq/security/findings` | `security:read` | Filters, search, sort, pagination. |
-| GET/POST | `/api/forgeiq/security/findings/:fingerprint` | `security:read` / `security:dismiss` | POST dismisses and audits. |
-| GET | `/api/forgeiq/security/overview` | `security:read` | Aggregates + gate evaluation. |
-| GET | `/api/forgeiq/remediation/jobs` | `remediation:read` | Filters + pagination. |
-| GET | `/api/forgeiq/remediation/jobs/:id` | `remediation:read` | Full job record. |
-| POST | `/api/forgeiq/remediation/jobs/:id/decision` | `remediation:approve` | `{ decision: "approve" }` or `{ decision: "reject", reason }`; enforces state machine + validation gates. |
-| POST | `/api/forgeiq/remediation/jobs/:id/publish` | `remediation:publish` | Approved only; verifies base commit freshness (stale → 409); rejects duplicates; calls `publishRemediationJob`. |
-| GET | `/api/forgeiq/operations/queue` | `queue:read` | Queue overview + paginated jobs. |
-| POST | `/api/forgeiq/operations/queue/:id/replay` | `queue:replay` | Body `{ confirm: true }`; reuses `requeueDeadLetter`; audited. |
-| GET | `/api/forgeiq/audit` | `audit:read` | Merged platform audit + `remediation_audit`. |
+| GET | `/api/auth/github` | none | Starts GitHub OAuth sign-in; sets signed state cookie. |
+| GET | `/api/auth/github/callback` | none | Exchanges code, creates session, sets session cookie. |
+| POST | `/api/auth/logout` | none | Revokes session and clears cookies. |
+| POST | `/api/auth/github/link` | authenticated | Links a GitHub account to the signed-in user. |
+
+### Multi-tenant
+| Method | Route | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/forgeiq/organizations` | `organization:read` | List orgs for the active user. |
+| POST | `/api/forgeiq/organizations` | `organization:manage` | Create an organization (creator becomes OWNER). |
+| GET/PATCH | `/api/forgeiq/organizations/[id]` | `organization:read` / `organization:manage` | Get or update an organization. |
+| GET | `/api/forgeiq/organizations/[id]/members` | `members:read` | List members. |
+| POST | `/api/forgeiq/organizations/[id]/members` | `members:manage` | Invite a member. |
+| PATCH/DELETE | `/api/forgeiq/organizations/[id]/members/[userId]` | `members:manage` | Update role / remove a member. |
+| GET/POST | `/api/forgeiq/organizations/[id]/invitations` | `members:read` / `members:manage` | List / revoke invitations. |
+| POST | `/api/forgeiq/invitations/accept` | `organization:read` | Accept an invitation by token. |
+
+### GitHub App
+| Method | Route | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/forgeiq/github` | `github:read` | Installation status + webhook/sync health. |
+| GET | `/api/forgeiq/github/installations` | `github:read` | Installations + repositories for the active org. |
+| POST | `/api/forgeiq/github/installations/connect` | `github:manage` | Complete an App installation setup callback. |
+| POST | `/api/forgeiq/github/installations/[id]/sync` | `github:manage` | Sync repositories from GitHub. |
+| POST | `/api/forgeiq/github/repositories/[id]/select` | `github:manage` | Select/deselect a repository. |
+| POST | `/api/forgeiq/github/repositories/[id]/refresh` | `github:manage` | Refresh pull requests from GitHub. |
+
+### Reviews & AI usage
+| Method | Route | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/forgeiq/reviews` | `reviews:read` | PR inbox (search/filter/sort/pagination). |
+| GET | `/api/forgeiq/reviews/runs` | `reviews:read` | Review run summaries. |
+| GET | `/api/forgeiq/reviews/[id]` | `reviews:read` | Review workspace detail (run, specialists, findings). |
+| GET | `/api/forgeiq/ai-usage` | `usage:read` | AI usage aggregations (explicit pricing only). |
+
+Existing routes (`/api/forgeiq/dashboard`, `security/*`, `remediation/*`, `operations/queue`, `audit`, `status`, `assistant`) remain; `assistant` now requires `assistant:use`.
 
 Responses use `{ data, meta: { requestId, pagination? } }`; errors use
 `{ error: { code, message, requestId, details? } }`.
 
 ## Permissions
 
-Roles: `owner`, `admin`, `developer`, `security-reviewer`, `read-only`.
-Permissions are enforced in `authorize()` on the server for every route; the UI
-only hides controls for convenience.
+Roles: `OWNER`, `ADMIN`, `DEVELOPER`, `SECURITY_REVIEWER`, `READ_ONLY` (mapped to platform roles `owner`, `admin`, `developer`, `security-reviewer`, `read-only`).
+Permissions are enforced in `authorize()` on the server for every route; tenant scope is derived from the authenticated principal's active organization, never from the client.
 
-## New storage object
+## New storage (migration `007_phase3_multi_tenant.sql`)
 
-`forgeiq_platform_audit` (created on demand by `audit.ts`) is the smallest
-compatible audit abstraction for web-originated privileged operations:
-
-```
-id, at, actor, actor_role, action, resource_type, resource_id, repository, outcome, metadata
-```
-
-Payloads are redacted (`redactAuditValue`) before insert so tokens, keys, and
-connection strings cannot enter audit rows.
+Idempotent, non-destructive. Adds `forgeiq_users`, `forgeiq_identities`,
+`forgeiq_sessions`, `forgeiq_organizations`, `forgeiq_organization_memberships`,
+`forgeiq_organization_invitations`, `forgeiq_github_installations`,
+`forgeiq_installation_events`, `forgeiq_organization_repositories`,
+`forgeiq_repository_access`, `forgeiq_pull_requests`, `forgeiq_review_runs`,
+`forgeiq_review_specialist_runs`, `forgeiq_review_findings`,
+`forgeiq_ai_usage_events`, `forgeiq_ai_pricing`, and nullable `organization_id`
+on legacy platform tables (`security_findings`, `remediation_jobs`,
+`remediation_audit`, `forgeiq_platform_audit`). Existing rows keep `NULL`
+`organization_id`; tenant-scoped requests filter by organization.
 
 ## Honest gaps (not implemented yet)
 
-- **Production identity provider** — no user accounts, orgs, or memberships exist
-  in the ForgeIQ engine. Production fails closed.
-- **Pull requests / review results** — review outputs are not persisted to
-  PostgreSQL by the engine yet, so the PR inbox, review workspace, and review
-  history still use the demo provider. Only the review *queue* is live.
-- **AI usage telemetry** — model call records are not stored in PostgreSQL yet.
-- **GitHub App installation status** — reported only from environment presence.
-- **Authentication for `/api/forgeiq/status`** — intentionally public capability
-  metadata (no secrets, no data).
+- PostgreSQL integration tests are opt-in and skipped without `DATABASE_URL`/`FORGEIQ_POSTGRES_URL` (no local server/client).
+- Several `ForgeIQApi` methods (repository detail, engineering metrics, AI/provider/review/security policy, team members/invitations, notifications, onboarding, search) return honest empty/unavailable values until their backend endpoints exist.
+- Live GitHub App publication and production PostgreSQL rollout remain separate deployment acceptance checks.

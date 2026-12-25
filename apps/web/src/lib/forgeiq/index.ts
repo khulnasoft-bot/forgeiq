@@ -28,4 +28,19 @@ export {
 export type { RemediationJobFilters } from "./services/remediation";
 export { getQueueJob, getQueueOverview, listQueueJobs, replayDeadLetterJob } from "./services/operations";
 export type { QueueJobRecord, QueueOverview } from "./services/operations";
+export {
+  listPullRequests,
+  listReviewRuns,
+  getPullRequestReview,
+} from "./services/reviews";
+export type {
+  PullRequestSummary,
+  ReviewRunSummary,
+  PRReviewDetail,
+} from "./services/reviews";
+export {
+  getAiUsageOverview,
+  listAiUsageEvents,
+} from "./services/ai-usage";
+export type { AiUsageOverview, AiUsageRecord } from "./services/ai-usage";
 export { parsePagination, parseQuery, parseJsonBody, jsonSuccess, routeHandler } from "./http";

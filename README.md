@@ -280,3 +280,35 @@ The `@forgeiq/github` package exports `verifyGitHubWebhookSignature`, `parseGitH
 - [ ] PR inline-comment publishing, CI status checks and hosted webhook worker.
 
 Verification: TypeScript project-reference build passed; all 51 automated tests passed; the full CLI completed a review against a local mock provider and emitted an evidence-validated AI finding with model telemetry. Provider tests use mocked transports; no live API key or paid model call was used in this build environment.
+
+## Phase 3 — Multi-tenant SaaS & GitHub-connected AI code review (vertical slice)
+
+Phase 3 adds production authentication, multi-tenant organizations, GitHub App onboarding, PostgreSQL persistence for reviews/AI telemetry, and a live PR inbox/workspace/dashboard on top of the existing review, security, remediation and queue engines.
+
+### Production identity
+- GitHub OAuth authorization-code flow (Node `crypto`/`fetch`; no new auth dependency).
+- Opaque 256-bit session tokens stored as SHA-256 hashes; `forgeiq_session` cookie (HttpOnly/SameSite=Lax/Secure in production); explicit active-org cookie `forgeiq_org`.
+- OAuth login is distinct from GitHub App install; account linking via verified GitHub email; expiration, revocation and protected routes.
+- Auth modes: `identity-provider` when OAuth + PostgreSQL are configured; production without a provider fails closed (`unconfigured`); no homemade password auth.
+
+### Multi-tenant schema
+- Idempotent migration `packages/github/migrations/007_phase3_multi_tenant.sql`: users, identities, sessions, organizations, memberships, invitations, installations, repositories, `repository_access`, review runs/specialist runs/findings, AI usage events/pricing, plus nullable `organization_id` on legacy tables.
+- Roles: `OWNER`, `ADMIN`, `DEVELOPER`, `SECURITY_REVIEWER`, `READ_ONLY`; server-side `requireOrganizationId`/`requireOrganizationRole` guards with active-org selection.
+
+### GitHub App lifecycle
+- `installation` and `installation_repositories` webhooks persisted idempotently by delivery ID; repo sync/selection; org association; health metadata.
+- Short-lived installation access tokens; never persisted.
+
+### Review persistence
+- Validated results only; dedupe by `(installation_id, repository_id, pull_request_number, head_sha)`; worker lease fencing; lifecycle queued/running/completed/failed/cancelled; new head SHA creates a new run.
+
+### Live UI & API boundary
+- Live PR inbox (search/filter/sort/pagination), review workspace (5 specialists, diff UI, findings, opt-in assistant), dashboard metrics and AI usage telemetry wired to PostgreSQL.
+- `getForgeIQApi()` returns demo only under explicit `FORGEIQ_DEMO_MODE=true`; otherwise a live backend adapter with honest empty/unavailable states (never a silent demo fallback).
+
+### Verification & gaps
+- `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm verify` pass across the workspace.
+- PostgreSQL integration tests are opt-in and skipped without a configured test database.
+- Several `ForgeIQApi` methods return honest empty/unavailable values until their backend endpoints are implemented; live GitHub App publication and production PostgreSQL rollout remain deployment acceptance checks.
+
+See `.env.example` for the new Phase 3 environment variables and `docs/PRODUCTION-OPERATIONS.md` for deployment, migration and rollback procedures.

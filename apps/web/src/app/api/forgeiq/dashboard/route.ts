@@ -5,6 +5,6 @@ export const dynamic = "force-dynamic";
 
 export const GET = routeHandler(async ({ request }) => {
   const principal = await authorize(request, "dashboard:read");
-  const dashboard = await getLiveDashboard();
+  const dashboard = await getLiveDashboard(principal.organizationId ?? null);
   return jsonSuccess(dashboard, {});
 });

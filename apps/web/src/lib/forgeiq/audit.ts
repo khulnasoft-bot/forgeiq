@@ -15,6 +15,7 @@ export interface PlatformAuditEvent {
   resourceType: string;
   resourceId: string;
   repository: string | null;
+  organizationId: string | null;
   outcome: AuditOutcome;
   metadata: Record<string, unknown>;
 }
@@ -62,12 +63,15 @@ CREATE TABLE IF NOT EXISTS forgeiq_platform_audit (
   resource_type TEXT NOT NULL,
   resource_id TEXT NOT NULL,
   repository TEXT,
+  organization_id TEXT,
   outcome TEXT NOT NULL CHECK (outcome IN ('success', 'failure', 'denied')),
   metadata JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 CREATE INDEX IF NOT EXISTS forgeiq_platform_audit_at_idx ON forgeiq_platform_audit (at DESC);
 CREATE INDEX IF NOT EXISTS forgeiq_platform_audit_repo_idx ON forgeiq_platform_audit (repository, at DESC);
 CREATE INDEX IF NOT EXISTS forgeiq_platform_audit_correlation_idx ON forgeiq_platform_audit (correlation_id) WHERE correlation_id IS NOT NULL;
+ALTER TABLE forgeiq_platform_audit ADD COLUMN IF NOT EXISTS organization_id TEXT;
+CREATE INDEX IF NOT EXISTS forgeiq_platform_audit_org_idx ON forgeiq_platform_audit (organization_id, at DESC);
 `;
 
 const ensuredPools = new WeakSet<object>();
@@ -86,6 +90,8 @@ export interface RecordAuditInput {
   outcome: AuditOutcome;
   metadata?: Record<string, unknown>;
   principal: Principal | null;
+  /** Required server-derived tenant boundary for identity-provider requests. */
+  organizationId?: string | null;
   correlationId?: string | null;
 }
 
@@ -101,6 +107,7 @@ export async function recordAuditEvent(input: RecordAuditInput, client?: PoolCli
     resourceType: input.resourceType,
     resourceId: input.resourceId,
     repository: input.repository ?? null,
+    organizationId: input.organizationId ?? input.principal?.organizationId ?? null,
     outcome: input.outcome,
     metadata: redactAuditValue(input.metadata ?? {}) as Record<string, unknown>,
   };
@@ -108,8 +115,8 @@ export async function recordAuditEvent(input: RecordAuditInput, client?: PoolCli
   const run = async (c: PoolClient) => {
     await ensureAuditSchema(c);
     await c.query(
-      `INSERT INTO forgeiq_platform_audit (id, at, actor, actor_role, correlation_id, action, resource_type, resource_id, repository, outcome, metadata)
-       VALUES ($1, $2::timestamptz, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)`,
+      `INSERT INTO forgeiq_platform_audit (id, at, actor, actor_role, correlation_id, action, resource_type, resource_id, repository, organization_id, outcome, metadata)
+       VALUES ($1, $2::timestamptz, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)`,
       [
         event.id,
         event.at,
@@ -120,6 +127,7 @@ export async function recordAuditEvent(input: RecordAuditInput, client?: PoolCli
         event.resourceType,
         event.resourceId,
         event.repository,
+        event.organizationId,
         event.outcome,
         JSON.stringify(event.metadata),
       ]
@@ -142,6 +150,7 @@ export async function listPlatformAuditEvents(options: {
   offset: number;
   repository?: string;
   action?: string;
+  organizationId?: string;
 }): Promise<{ events: PlatformAuditEvent[]; total: number }> {
   const pool = requirePool();
   try {
@@ -155,6 +164,10 @@ export async function listPlatformAuditEvents(options: {
     if (options.action) {
       params.push(options.action);
       conditions.push(`action = $${params.length}`);
+    }
+    if (options.organizationId) {
+      params.push(options.organizationId);
+      conditions.push(`organization_id = $${params.length}`);
     }
     const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
     const countResult = await pool.query<{ count: string }>(`SELECT count(*)::text AS count FROM forgeiq_platform_audit ${where}`, params);
@@ -177,6 +190,7 @@ export async function listPlatformAuditEvents(options: {
         resourceType: String(row.resource_type),
         resourceId: String(row.resource_id),
         repository: row.repository === null ? null : String(row.repository),
+        organizationId: row.organization_id === null || row.organization_id === undefined ? null : String(row.organization_id),
         outcome: row.outcome as AuditOutcome,
         metadata: (row.metadata as Record<string, unknown>) ?? {},
       })),

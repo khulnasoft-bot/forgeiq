@@ -5,7 +5,7 @@ import { remediationJobsQuerySchema } from "@/lib/forgeiq/schemas";
 export const dynamic = "force-dynamic";
 
 export const GET = routeHandler(async ({ request, url }) => {
-  await authorize(request, "remediation:read");
+  const principal = await authorize(request, "remediation:read");
   const query = parseQuery(url, remediationJobsQuerySchema);
   const pagination = parsePagination(url.searchParams);
   const { jobs, total } = await listRemediationJobs({
@@ -15,6 +15,7 @@ export const GET = routeHandler(async ({ request, url }) => {
     search: query.q,
     limit: pagination.limit,
     offset: pagination.offset,
+    organizationId: principal.organizationId ?? null,
   });
   return jsonSuccess(
     { jobs },

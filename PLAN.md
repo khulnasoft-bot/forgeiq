@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | Phase 1 — Security foundation (P0) | SEC-001…SEC-007 | ✅ Complete (`ba0840b`) |
 | Phase 2 — Malware & code quality (P1) | SEC-008…SEC-011, QLT-001…QLT-004 | 🔶 In progress |
-| Phase 3 — AI remediation (P1) | AI-001…AI-007 | ✅ Complete |
+| Phase 3 — Multi-tenant SaaS & GitHub-connected review (P1) | AI-001…AI-007, TENANT-001…TENANT-007 | ✅ Complete (vertical slice) |
 | Phase 4 — Automated fix PRs (P1) | PR-001…PR-007 | ✅ Complete (poll-based tracking; permission audit pending) |
 | Phase 5 — Production readiness (P2) | OPS-001…OPS-007 | ⬜ Pending |
 
@@ -83,6 +83,21 @@ Remaining:
 - [x] Test/lint/typecheck execution during validation via `--validate-command` (sandbox-first; note `--network none` means dependency installs can't run inside — use images with preinstalled toolchains/deps)
 - [x] Lockfile regeneration: pipeline `lockfile` step runs a fixed command in the sandbox post-patch (bridge network for registry egress only), collects `package-lock.json`/`npm-shrinkwrap.json`/`yarn.lock`/`pnpm-lock.yaml`, merges them into the patch before validation. CLI: `security-remediate --regen-lockfile "<cmd>"`. Sandbox gained `collectPaths` (rw workspace only when collecting) and per-request `network` mode; lockfiles exempt from per-file size cap and excluded from dependency-scope JSON checks.
 - [x] Worker integration: `runRemediationSweep` shared sweep (CLI `security-remediate` now delegates to it) + worker `FORGEIQ_REMEDIATION_*` config — periodic sweeps over `owner/name=/checkout` repos using the shared Postgres findings/job stores; optional AI code patches reuse the worker's review provider; sandbox validate/lockfile commands supported
+
+## Multi-tenant SaaS & GitHub-connected review (P1) — DONE (vertical slice)
+
+A production multi-tenant layer was added on top of the existing review/security/remediation/queue engines:
+
+- **Production identity** — GitHub OAuth authorization-code flow (Node `crypto`/`fetch`, no new auth dependency), opaque DB-backed sessions (SHA-256 hashes), expiration/revocation, account linking via verified email, protected routes, fail-closed when unconfigured. OAuth login is distinct from GitHub App install.
+- **Multi-tenant schema** — migration `packages/github/migrations/007_phase3_multi_tenant.sql` (users, identities, sessions, organizations, memberships, invitations, installations, repositories, repository_access, review_runs/specialist_runs/findings, ai_usage_events/pricing, nullable `organization_id` on legacy tables). Roles: `OWNER`, `ADMIN`, `DEVELOPER`, `SECURITY_REVIEWER`, `READ_ONLY`.
+- **Tenant authorization** — `requireOrganizationId`/`requireOrganizationRole`; organization-scoped reads across dashboard, security, operations, remediation, audit, reviews and AI usage; active-org selection validated against membership.
+- **GitHub App lifecycle webhooks** — `installation`/`installation_repositories` persisted idempotently by delivery ID; repo sync/selection; org association; short-lived installation tokens never persisted.
+- **Review persistence** — dedupe by `(installation_id, repository_id, pull_request_number, head_sha)`; worker lease fencing; lifecycle queued/running/completed/failed/cancelled.
+- **API routes** — auth (login/callback/logout/link), organizations, members/invitations, GitHub installations/repositories, pull requests/review runs, AI usage. Assistant requires `assistant:use`.
+- **Frontend API boundary** — demo only under explicit `FORGEIQ_DEMO_MODE=true`; otherwise live backend adapter with honest unavailable states.
+- **Tests** — OAuth state signing/verification, next-path sanitization, session tokens and cookie parsing; full typecheck/test/build green.
+
+Remaining gaps (tracked honestly): PostgreSQL integration tests are opt-in (no local server/client); several `ForgeIQApi` methods return honest empty/unavailable values until their backend endpoints exist; `@forgeiq/security` dist needed a `turbopackIgnore` workaround for Next.js turbopack; live GitHub App publication and production PostgreSQL rollout remain deployment acceptance checks.
 
 ## Phase 4 — Automated fix PRs (P1) — IN PROGRESS
 

@@ -32,6 +32,8 @@ export interface SecurityFindingFilters {
   direction: "asc" | "desc";
   limit: number;
   offset: number;
+  /** Tenant boundary for identity-provider principals. Local-dev (undefined) scans all rows. */
+  organizationId?: string | null;
 }
 
 function escapeLike(value: string): string {
@@ -64,6 +66,10 @@ export async function listSecurityFindings(
     if (filters.repository) {
       params.push(filters.repository);
       conditions.push(`repository = $${params.length}`);
+    }
+    if (filters.organizationId) {
+      params.push(filters.organizationId);
+      conditions.push(`organization_id = $${params.length}`);
     }
     if (filters.search) {
       params.push(`%${escapeLike(filters.search)}%`);
@@ -118,6 +124,15 @@ export async function dismissSecurityFinding(fingerprint: string, principal: Pri
     const store = new PostgresSecurityFindingsStore(pool);
     const finding = await store.findByFingerprint(fingerprint);
     if (!finding) throw new ForgeIQServiceError("NOT_FOUND", `Security finding '${fingerprint}' was not found.`);
+    if (principal.organizationId) {
+      const owner = await pool.query<{ org: string | null }>(
+        "SELECT organization_id AS org FROM security_findings WHERE finding->>'fingerprint' = $1 LIMIT 1",
+        [finding.fingerprint]
+      );
+      if (owner.rows[0]?.org !== null && owner.rows[0]?.org !== principal.organizationId) {
+        throw new ForgeIQServiceError("FORBIDDEN", "This finding belongs to a different organization.");
+      }
+    }
     if (CLOSED_STATUSES.includes(finding.status)) {
       throw new ForgeIQServiceError("CONFLICT", `Finding is already '${finding.status}' and cannot be dismissed.`, {
         details: { status: finding.status },
@@ -166,10 +181,16 @@ export function resolveGateSeverity(): ReviewSeverity {
   return (SEVERITY_ORDER as readonly string[]).includes(configured ?? "") ? (configured as ReviewSeverity) : "high";
 }
 
-export async function getSecurityOverview(): Promise<SecurityOverviewSummary> {
+export async function getSecurityOverview(organizationId?: string | null): Promise<SecurityOverviewSummary> {
   const pool = requirePool();
   try {
     const staleBefore = staleCutoffIso();
+    const orgParams: unknown[] = [staleBefore];
+    let orgCondition = "";
+    if (organizationId) {
+      orgParams.push(organizationId);
+      orgCondition = `AND organization_id = $${orgParams.length}`;
+    }
     const totals = await pool.query<{
       total: string;
       open: string;
@@ -183,24 +204,29 @@ export async function getSecurityOverview(): Promise<SecurityOverviewSummary> {
          count(*) FILTER (WHERE status NOT IN ('resolved', 'dismissed'))::text AS open,
          count(*) FILTER (WHERE status = 'dismissed')::text AS dismissed,
          count(*) FILTER (WHERE status = 'resolved')::text AS resolved,
-         count(*) FILTER (WHERE status NOT IN ('resolved', 'dismissed') AND last_seen_at < $1::timestamptz)::text AS stale,
+         count(*) FILTER (WHERE status NOT IN ('resolved', 'dismissed') AND last_seen_at < $1::timestamptz ${orgCondition})::text AS stale,
          max(last_seen_at) AS last_seen
-       FROM security_findings`,
-      [staleBefore]
+       FROM security_findings
+       WHERE 1 = 1 ${orgCondition}`,
+      orgParams
     );
     const bySeverity = await pool.query<{ severity: string; count: string }>(
-      "SELECT severity, count(*)::text AS count FROM security_findings GROUP BY severity"
+      `SELECT severity, count(*)::text AS count FROM security_findings WHERE 1 = 1 ${orgCondition} GROUP BY severity`,
+      organizationId ? [organizationId] : []
     );
     const byStatus = await pool.query<{ status: string; count: string }>(
-      "SELECT status, count(*)::text AS count FROM security_findings GROUP BY status"
+      `SELECT status, count(*)::text AS count FROM security_findings WHERE 1 = 1 ${orgCondition} GROUP BY status`,
+      organizationId ? [organizationId] : []
     );
     const byCategory = await pool.query<{ category: string; count: string }>(
-      "SELECT category, count(*)::text AS count FROM security_findings GROUP BY category"
+      `SELECT category, count(*)::text AS count FROM security_findings WHERE 1 = 1 ${orgCondition} GROUP BY category`,
+      organizationId ? [organizationId] : []
     );
     const byProvider = await pool.query<{ provider: string; count: string; open: string }>(
       `SELECT provider, count(*)::text AS count,
               count(*) FILTER (WHERE status NOT IN ('resolved', 'dismissed'))::text AS open
-       FROM security_findings GROUP BY provider ORDER BY count(*) DESC`
+       FROM security_findings WHERE 1 = 1 ${orgCondition} GROUP BY provider ORDER BY count(*) DESC`,
+      organizationId ? [organizationId] : []
     );
     const byRepository = await pool.query(
       `SELECT repository,
@@ -209,13 +235,15 @@ export async function getSecurityOverview(): Promise<SecurityOverviewSummary> {
               count(*) FILTER (WHERE severity = 'medium' AND status NOT IN ('resolved', 'dismissed'))::text AS medium,
               count(*) FILTER (WHERE severity = 'low' AND status NOT IN ('resolved', 'dismissed'))::text AS low,
               count(*) FILTER (WHERE status NOT IN ('resolved', 'dismissed'))::text AS open
-       FROM security_findings GROUP BY repository ORDER BY count(*) DESC`
+       FROM security_findings WHERE 1 = 1 ${orgCondition} GROUP BY repository ORDER BY count(*) DESC`,
+      organizationId ? [organizationId] : []
     );
     const trendRows = await pool.query<{ day: Date; severity: string; count: string }>(
       `SELECT date_trunc('day', (finding->>'createdAt')::timestamptz) AS day, severity, count(*)::text AS count
        FROM security_findings
-       WHERE (finding->>'createdAt')::timestamptz >= now() - interval '14 days'
-       GROUP BY 1, 2 ORDER BY 1 ASC`
+       WHERE (finding->>'createdAt')::timestamptz >= now() - interval '14 days' ${orgCondition}
+       GROUP BY 1, 2 ORDER BY 1 ASC`,
+      organizationId ? [organizationId] : []
     );
     const severityCounts: Record<string, number> = {};
     for (const row of bySeverity.rows) severityCounts[row.severity] = Number(row.count);
@@ -242,8 +270,8 @@ export async function getSecurityOverview(): Promise<SecurityOverviewSummary> {
     const violatingSeverities = SEVERITY_ORDER.filter((severity) => severityRank(severity) >= minRank);
     const violations = await pool.query<{ count: string }>(
       `SELECT count(*)::text AS count FROM security_findings
-       WHERE status NOT IN ('resolved', 'dismissed') AND severity = ANY($1::text[])`,
-      [violatingSeverities]
+       WHERE status NOT IN ('resolved', 'dismissed') AND severity = ANY($1::text[]) ${organizationId ? "AND organization_id = $2" : ""}`,
+      organizationId ? [violatingSeverities, organizationId] : [violatingSeverities]
     );
     const total = Number(totals.rows[0]?.total ?? 0);
     const lastSeen = totals.rows[0]?.last_seen;

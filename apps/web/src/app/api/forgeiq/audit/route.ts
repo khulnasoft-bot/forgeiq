@@ -6,7 +6,7 @@ import { listAuditActivity } from "@/lib/forgeiq/services/audit";
 export const dynamic = "force-dynamic";
 
 export const GET = routeHandler(async ({ request, url }) => {
-  await authorize(request, "audit:read");
+  const principal = await authorize(request, "audit:read");
   const query = parseQuery(url, auditQuerySchema);
   const pagination = parsePagination(url.searchParams, { defaultLimit: 50 });
   const { events, total, sources } = await listAuditActivity({
@@ -14,6 +14,7 @@ export const GET = routeHandler(async ({ request, url }) => {
     action: query.action,
     limit: pagination.limit,
     offset: pagination.offset,
+    organizationId: principal.organizationId ?? null,
   });
   return jsonSuccess(
     { events, sources },

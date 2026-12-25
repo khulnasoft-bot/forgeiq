@@ -29,6 +29,8 @@ export async function listAuditActivity(options: {
   action?: string;
   limit: number;
   offset: number;
+  /** Tenant boundary for identity-provider principals. Local-dev (undefined) scans all rows. */
+  organizationId?: string | null;
 }): Promise<{ events: CombinedAuditEvent[]; total: number; sources: { platform: number; remediation: number } }> {
   const pool = requirePool();
   try {
@@ -37,6 +39,7 @@ export async function listAuditActivity(options: {
       offset: 0,
       repository: options.repository,
       action: options.action,
+      organizationId: options.organizationId ?? undefined,
     });
     const remediationLog = new PostgresRemediationAuditLog(pool);
     const remediationRaw = await remediationLog.list({

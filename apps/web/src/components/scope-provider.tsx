@@ -44,8 +44,9 @@ export function WorkspaceScopeProvider({
   repositories: ScopeRepository[];
   children: React.ReactNode;
 }) {
-  const defaultOrg = organizations[0];
-  const [organizationId, setOrganizationIdState] = React.useState(defaultOrg?.id ?? "");
+  const defaultOrg: ScopeOrganization =
+    organizations[0] ?? { id: "", name: "", plan: "", initials: "--", repositoryCount: 0 };
+  const [organizationId, setOrganizationIdState] = React.useState(defaultOrg.id);
   const [repositoryId, setRepositoryIdState] = React.useState<string | null>(null);
 
   // UI preferences only: restored after mount, never a source of app data.

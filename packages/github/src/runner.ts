@@ -47,6 +47,11 @@ export interface GitHubReviewWorkerExecutionContext {
   /** Aborted as soon as a heartbeat finds that the lease is no longer owned. */
   signal: AbortSignal;
   leaseExpiresAt: string;
+  /** Fenced queue identity for tenant persistence and stale-worker protection. */
+  jobId?: string;
+  fencingToken?: string;
+  workerId?: string;
+  attempts?: number;
   /** Performs an immediate fenced heartbeat and throws if the lease was lost. */
   assertLease(): Promise<void>;
 }
@@ -249,6 +254,10 @@ export async function runGitHubReviewWorkerOnce(
       const processing = Promise.resolve().then(() => options.process(claimed.job, {
         signal: controller.signal,
         leaseExpiresAt: claimed.leaseExpiresAt,
+        jobId: claimed.id,
+        fencingToken: claimed.fencingToken,
+        workerId: options.workerId,
+        attempts: claimed.attempts,
         assertLease
       }));
       const processed = await Promise.race([processing, leaseLoss]);

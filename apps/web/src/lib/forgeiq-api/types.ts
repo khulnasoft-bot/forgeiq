@@ -871,3 +871,46 @@ export interface AssistantResponse {
   mode: "demo";
   sources: { label: string; path?: string; line?: number }[];
 }
+
+// ---------------------------------------------------------------------------
+// API adapter contract
+// ---------------------------------------------------------------------------
+
+export type ForgeIQApiMode = "demo" | "backend";
+
+export interface ForgeIQApi {
+  readonly mode: ForgeIQApiMode;
+  isDemo(): boolean;
+
+  getOrganizations(): Promise<Organization[]>;
+  getRepositories(): Promise<Repository[]>;
+  getRepository(id: string): Promise<Repository | null>;
+
+  listPullRequests(): Promise<PullRequest[]>;
+  getPullRequestReview(id: string): Promise<PRReviewDetail | null>;
+  listReviewRuns(): Promise<ReviewRunSummary[]>;
+
+  listSecurityFindings(): Promise<SecurityFindingRecord[]>;
+  getSecurityFinding(id: string): Promise<SecurityFindingRecord | null>;
+  getSecurityOverview(): Promise<SecurityOverview>;
+
+  listRemediationJobs(): Promise<RemediationJobRecord[]>;
+  getRemediationJob(id: string): Promise<RemediationJobRecord | null>;
+
+  getDashboard(): Promise<DashboardData>;
+  getEngineeringMetrics(): Promise<EngineeringMetrics>;
+  getAiUsage(): Promise<AiUsageOverview>;
+  listAuditEvents(): Promise<AuditEvent[]>;
+
+  getAiProviderSettings(): Promise<AiProviderSettings>;
+  getReviewPolicy(): Promise<ReviewPolicySettings>;
+  getSecurityPolicy(): Promise<SecurityPolicySettings>;
+  getGitHubIntegration(): Promise<GitHubIntegrationStatus>;
+  getTeamMembers(): Promise<TeamMember[]>;
+  listTeamInvitations(): Promise<TeamInvitation[]>;
+  getNotifications(): Promise<NotificationItem[]>;
+  getOnboardingOptions(): Promise<OnboardingOptions>;
+  getSearchIndex(): Promise<SearchItem[]>;
+
+  answerAssistant(request: AssistantRequest): Promise<AssistantResponse>;
+}

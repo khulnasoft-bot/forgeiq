@@ -2,7 +2,11 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { timingSafeEqual } from "node:crypto";
 import {
   acceptGitHubPullRequestWebhook,
+  applyGitHubInstallationWebhookEvent,
   GitHubWebhookIntakeError,
+  parseGitHubInstallationWebhook,
+  verifyGitHubWebhookSignature,
+  type GitHubPlatformStore,
   type GitHubReviewObservation,
   type GitHubReviewObserver,
   type GitHubReviewQueueOperationalSnapshot,
@@ -30,6 +34,8 @@ export interface CreateWebhookServerOptions {
   maxBodyBytes?: number;
   observer?: GitHubReviewObserver;
   metricsBearerToken?: string;
+  /** Tenant installation/repository persistence for installation lifecycle webhooks. */
+  platformStore?: GitHubPlatformStore;
 }
 
 const OBSERVATION_TYPES = [
@@ -251,6 +257,46 @@ export function createWebhookRequestHandler(options: CreateWebhookServerOptions)
         rawBody = body;
       } catch {
         sendJson(response, 400, { error: "Unable to read the request body." });
+        return;
+      }
+
+      const eventName = header(request, "x-github-event") ?? "";
+      if (eventName === "installation" || eventName === "installation_repositories") {
+        if (!verifyGitHubWebhookSignature(rawBody, header(request, "x-hub-signature-256"), options.webhookSecret)) {
+          observe({ type: "webhook_rejected" });
+          sendJson(response, 401, { error: "Invalid GitHub webhook signature." });
+          return;
+        }
+        let payload: unknown;
+        try {
+          payload = JSON.parse(rawBody.toString("utf8"));
+        } catch {
+          observe({ type: "webhook_rejected" });
+          sendJson(response, 400, { error: "Invalid GitHub webhook JSON body." });
+          return;
+        }
+        try {
+          const event = parseGitHubInstallationWebhook(eventName, payload, header(request, "x-github-delivery"));
+          if (!options.platformStore) {
+            sendJson(response, 503, { error: "Installation persistence is not configured." }, { "retry-after": "5" });
+            return;
+          }
+          const applied = await applyGitHubInstallationWebhookEvent(options.platformStore, event);
+          sendJson(response, 202, {
+            status: applied.handled ? "accepted" : "ignored",
+            installationId: applied.installationId,
+            organizationId: applied.organizationId,
+            repositoriesChanged: applied.repositoriesChanged
+          });
+        } catch (error) {
+          if (error instanceof Error && /Invalid GitHub installation webhook/.test(error.message)) {
+            observe({ type: "webhook_rejected" });
+            sendJson(response, 400, { error: error.message });
+            return;
+          }
+          observe({ type: "webhook_rejected" });
+          sendJson(response, 503, { error: "Installation persistence is temporarily unavailable." }, { "retry-after": "5" });
+        }
         return;
       }
 

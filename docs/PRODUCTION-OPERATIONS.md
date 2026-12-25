@@ -95,16 +95,27 @@ psql "$FORGEIQ_POSTGRES_URL" -v ON_ERROR_STOP=1 \
   -f packages/github/migrations/002_github_review_queue_fencing.sql
 psql "$FORGEIQ_POSTGRES_URL" -v ON_ERROR_STOP=1 \
   -f packages/github/migrations/003_github_review_worker_heartbeats.sql
+psql "$FORGEIQ_POSTGRES_URL" -v ON_ERROR_STOP=1 \
+  -f packages/github/migrations/004_forgeiq_platform_audit.sql
+psql "$FORGEIQ_POSTGRES_URL" -v ON_ERROR_STOP=1 \
+  -f packages/github/migrations/005_remediation_audit.sql
+psql "$FORGEIQ_POSTGRES_URL" -v ON_ERROR_STOP=1 \
+  -f packages/github/migrations/006_forgeiq_publication_intents.sql
+psql "$FORGEIQ_POSTGRES_URL" -v ON_ERROR_STOP=1 \
+  -f packages/github/migrations/007_phase3_multi_tenant.sql
 ```
 
 Rules:
 
 1. Take and verify a backup before applying an unfamiliar migration.
-2. Run migrations with `ON_ERROR_STOP=1`; neither migration is destructive.
-3. Apply `001` before `002`.
+2. Run migrations with `ON_ERROR_STOP=1`; none are destructive.
+3. Apply migrations in numeric order (`001` → `007`).
 4. Re-running all migrations is safe because the migration SQL is idempotent.
-5. Migrations require PostgreSQL 16. The webhook startup runner uses a transaction-level advisory lock so concurrent instances cannot race migration setup.
-6. Before rollout, apply to a copy of production and run the PostgreSQL integration suite against it.
+5. Migrations require PostgreSQL 16. The webhook and worker startup runners apply `001`–`007` inside a transaction-level advisory lock so concurrent instances cannot race migration setup.
+6. Migration `007` adds nullable `organization_id` to legacy platform tables; existing rows keep `NULL` and remain visible only to legacy local development. Tenant-scoped requests filter by organization.
+7. Before rollout, apply to a copy of production and run the PostgreSQL integration suite against it.
+
+Rollback: migrations are additive and non-destructive. To remove Phase 3 tenant tables, drop them in reverse dependency order (findings → specialist runs → review runs → pull requests → repository_access → organization_repositories → installation_events → github_installations → invitations → memberships → organizations → sessions → identities → users), then remove the nullable `organization_id` columns from legacy tables. Dropping these tables deletes all Phase 3 data; back up first.
 
 ## Worker lease policy
 

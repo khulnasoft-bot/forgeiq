@@ -131,3 +131,33 @@ export type {
   PullRequestMergeState,
   RemediationCheckRunResult
 } from "./fix-pr-lifecycle.js";
+
+export {
+  GitHubPlatformStore,
+  GitHubPlatformStoreError,
+  SPECIALISTS as PLATFORM_SPECIALISTS,
+  specialistForFinding,
+  deriveRisk
+} from "./platform-store.js";
+export type {
+  GitHubPlatformStoreOptions,
+  InstallationSyncInput,
+  RepositorySyncInput,
+  SyncedRepositoryRecord,
+  ReviewRunTarget,
+  BeginReviewRunResult,
+  ReviewPublicationMetadata,
+  UsageEventInput,
+  ReviewRunStatus,
+  SpecialistName
+} from "./platform-store.js";
+
+export {
+  parseGitHubInstallationWebhook,
+  applyGitHubInstallationWebhookEvent
+} from "./installation-webhook.js";
+export type {
+  GitHubInstallationWebhookEvent,
+  GitHubInstallationLifecycleAction,
+  ApplyInstallationWebhookResult
+} from "./installation-webhook.js";

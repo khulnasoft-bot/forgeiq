@@ -145,6 +145,8 @@ function queue(pool: Pool): PostgresGitHubReviewQueue {
 
 export interface QueueOverviewOptions {
   workerHeartbeatWindowSeconds?: number;
+  /** Tenant boundary for identity-provider principals. Local-dev (undefined) scans all jobs. */
+  organizationId?: string | null;
 }
 
 export async function getQueueOverview(options: QueueOverviewOptions = {}): Promise<QueueOverview> {
@@ -152,12 +154,21 @@ export async function getQueueOverview(options: QueueOverviewOptions = {}): Prom
   const windowSeconds = Math.min(3600, Math.max(10, options.workerHeartbeatWindowSeconds ?? 90));
   try {
     const snapshot = await queue(pool).getOperationalSnapshot(windowSeconds);
+    const orgParams: unknown[] = [];
+    let orgCondition = "";
+    if (options.organizationId) {
+      orgParams.push(options.organizationId);
+      orgCondition = `AND i.organization_id = $1`;
+    }
     const counts = await pool.query<{ completed: string; retried: string; failures: string }>(
       `SELECT
-         count(*) FILTER (WHERE state = 'completed')::text AS completed,
-         count(*) FILTER (WHERE attempts > 1)::text AS retried,
-         count(*) FILTER (WHERE last_error_code IS NOT NULL)::text AS failures
-       FROM forgeiq_github_review_jobs`
+         count(*) FILTER (WHERE j.state = 'completed')::text AS completed,
+         count(*) FILTER (WHERE j.attempts > 1)::text AS retried,
+         count(*) FILTER (WHERE j.last_error_code IS NOT NULL)::text AS failures
+       FROM forgeiq_github_review_jobs j
+       ${options.organizationId ? "JOIN forgeiq_github_installations i ON i.github_installation_id = (j.payload->'event'->>'installationId')::bigint" : ""}
+       WHERE 1 = 1 ${orgCondition}`,
+      orgParams
     );
     const workers = await pool.query(
       `SELECT worker_id, last_seen_at FROM forgeiq_github_review_workers
@@ -202,6 +213,8 @@ export interface ListQueueJobsOptions {
   search?: string;
   limit: number;
   offset: number;
+  /** Tenant boundary for identity-provider principals. Local-dev (undefined) scans all jobs. */
+  organizationId?: string | null;
 }
 
 export async function listQueueJobs(options: ListQueueJobsOptions): Promise<{ jobs: QueueJobRecord[]; total: number }> {
@@ -209,6 +222,7 @@ export async function listQueueJobs(options: ListQueueJobsOptions): Promise<{ jo
   try {
     const conditions: string[] = [];
     const params: unknown[] = [];
+    const joinClauses: string[] = [];
     if (options.state) {
       params.push(options.state);
       conditions.push(`state = $${params.length}`);
@@ -216,6 +230,10 @@ export async function listQueueJobs(options: ListQueueJobsOptions): Promise<{ jo
     if (options.repository) {
       params.push(options.repository);
       conditions.push(`payload->'event'->'repository'->>'fullName' = $${params.length}`);
+    }
+    if (options.organizationId) {
+      params.push(options.organizationId);
+      joinClauses.push(`JOIN forgeiq_github_installations i ON i.github_installation_id = (payload->'event'->>'installationId')::bigint AND i.organization_id = $${params.length}`);
     }
     if (options.search) {
       params.push(`%${options.search.replace(/[%_\\]/g, (match) => `\\${match}`)}%`);
@@ -225,10 +243,11 @@ export async function listQueueJobs(options: ListQueueJobsOptions): Promise<{ jo
           OR delivery_id ILIKE $${params.length})`
       );
     }
+    const joinSql = joinClauses.length > 0 ? joinClauses.join(" ") : "";
     const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-    const totalResult = await pool.query<{ count: string }>(`SELECT count(*)::text AS count FROM forgeiq_github_review_jobs ${where}`, params);
+    const totalResult = await pool.query<{ count: string }>(`SELECT count(*)::text AS count FROM forgeiq_github_review_jobs j ${joinSql} ${where}`, params);
     const rows = await pool.query(
-      `SELECT ${JOB_COLUMNS} FROM forgeiq_github_review_jobs ${where}
+      `SELECT ${JOB_COLUMNS} FROM forgeiq_github_review_jobs j ${joinSql} ${where}
        ORDER BY created_at DESC, id DESC
        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, options.limit, options.offset]
@@ -246,11 +265,22 @@ export function parseQueueJobId(value: string): string {
   return value;
 }
 
-export async function getQueueJob(idInput: string): Promise<QueueJobRecord> {
+export async function getQueueJob(idInput: string, organizationId?: string | null): Promise<QueueJobRecord> {
   const id = parseQueueJobId(idInput);
   const pool = requirePool();
   try {
-    const result = await pool.query(`SELECT ${JOB_COLUMNS} FROM forgeiq_github_review_jobs WHERE id = $1`, [id]);
+    const orgParams: unknown[] = [id];
+    let orgCondition = "";
+    if (organizationId) {
+      orgParams.push(organizationId);
+      orgCondition = `AND i.organization_id = $2`;
+    }
+    const result = await pool.query(
+      `SELECT ${JOB_COLUMNS} FROM forgeiq_github_review_jobs j
+       ${organizationId ? "JOIN forgeiq_github_installations i ON i.github_installation_id = (j.payload->'event'->>'installationId')::bigint" : ""}
+       WHERE j.id = $1 ${orgCondition}`,
+      orgParams
+    );
     const row = result.rows[0];
     if (!row) throw new ForgeIQServiceError("NOT_FOUND", `Queue job ${id} was not found.`);
     return mapQueueRow(row);
@@ -266,6 +296,17 @@ export async function getQueueJob(idInput: string): Promise<QueueJobRecord> {
 export async function replayDeadLetterJob(idInput: string, principal: Principal, note?: string): Promise<QueueJobRecord> {
   const id = parseQueueJobId(idInput);
   const pool = requirePool();
+  if (principal.organizationId) {
+    const owner = await pool.query<{ org: string | null }>(
+      `SELECT i.organization_id AS org FROM forgeiq_github_review_jobs j
+       JOIN forgeiq_github_installations i ON i.github_installation_id = (j.payload->'event'->>'installationId')::bigint
+       WHERE j.id = $1 LIMIT 1`,
+      [id]
+    );
+    if (owner.rows[0]?.org !== null && owner.rows[0]?.org !== principal.organizationId) {
+      throw new ForgeIQServiceError("FORBIDDEN", "This queue job belongs to a different organization.");
+    }
+  }
   try {
     const requeued = await queue(pool).requeueDeadLetter(id);
     if (!requeued) {

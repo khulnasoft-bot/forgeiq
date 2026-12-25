@@ -5,6 +5,7 @@ import { Pool } from "pg";
 import {
   EnvironmentSecretManager,
   GITHUB_APP_SECRET_NAMES,
+  GitHubPlatformStore,
   PostgresGitHubReviewQueue,
   SecretManagerError
 } from "@forgeiq/github";
@@ -51,7 +52,11 @@ async function applyMigrations(pool: Pool): Promise<void> {
     for (const fileName of [
       "001_github_review_queue.sql",
       "002_github_review_queue_fencing.sql",
-      "003_github_review_worker_heartbeats.sql"
+      "003_github_review_worker_heartbeats.sql",
+      "004_forgeiq_platform_audit.sql",
+      "005_remediation_audit.sql",
+      "006_forgeiq_publication_intents.sql",
+      "007_phase3_multi_tenant.sql"
     ]) {
       const sql = await readFile(join(directory, fileName), "utf8");
       await client.query(sql);
@@ -105,11 +110,13 @@ const pool = new Pool({
 });
 await applyMigrations(pool);
 const queue = new PostgresGitHubReviewQueue(pool);
+const platformStore = new GitHubPlatformStore({ pool });
 const handler = createWebhookRequestHandler({
   webhookSecret,
   queue,
   maxBodyBytes,
-  metricsBearerToken
+  metricsBearerToken,
+  platformStore
 });
 
 const tlsCertificate = process.env.FORGEIQ_TLS_CERT_PATH?.trim();

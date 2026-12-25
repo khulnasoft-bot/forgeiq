@@ -38,6 +38,8 @@ export interface RemediationJobFilters {
   search?: string;
   limit: number;
   offset: number;
+  /** Tenant boundary for identity-provider principals. Local-dev (undefined) scans all rows. */
+  organizationId?: string | null;
 }
 
 export async function listRemediationJobs(filters: RemediationJobFilters): Promise<{ jobs: RemediationJob[]; total: number }> {
@@ -57,6 +59,10 @@ export async function listRemediationJobs(filters: RemediationJobFilters): Promi
       params.push(filters.action);
       conditions.push(`job->'plan'->>'action' = $${params.length}`);
     }
+    if (filters.organizationId) {
+      params.push(filters.organizationId);
+      conditions.push(`organization_id = $${params.length}`);
+    }
     if (filters.search) {
       params.push(`%${filters.search.replace(/[%_\\]/g, (match) => `\\${match}`)}%`);
       const p = `$${params.length}`;
@@ -75,7 +81,7 @@ export async function listRemediationJobs(filters: RemediationJobFilters): Promi
   }
 }
 
-export async function getRemediationJob(id: string): Promise<RemediationJob> {
+export async function getRemediationJob(id: string, organizationId?: string | null): Promise<RemediationJob> {
   if (!/^[A-Za-z0-9._:-]{1,100}$/.test(id)) {
     throw new ForgeIQServiceError("INVALID_REQUEST", "Remediation job id has an invalid format.");
   }
@@ -83,6 +89,15 @@ export async function getRemediationJob(id: string): Promise<RemediationJob> {
   try {
     const job = await store(pool).get(id);
     if (!job) throw new ForgeIQServiceError("NOT_FOUND", `Remediation job '${id}' was not found.`);
+    if (organizationId) {
+      const owner = await pool.query<{ org: string | null }>(
+        "SELECT organization_id AS org FROM remediation_jobs WHERE id = $1 LIMIT 1",
+        [id]
+      );
+      if (owner.rows[0]?.org !== null && owner.rows[0]?.org !== organizationId) {
+        throw new ForgeIQServiceError("FORBIDDEN", "This remediation job belongs to a different organization.");
+      }
+    }
     return job;
   } catch (error) {
     if (error instanceof ForgeIQServiceError) throw error;
@@ -119,6 +134,15 @@ export async function approveRemediationJob(
   pool?: Pool
 ): Promise<RemediationJob> {
   const p = pool ?? requirePool();
+  if (principal.organizationId) {
+    const owner = await p.query<{ org: string | null }>(
+      "SELECT organization_id AS org FROM remediation_jobs WHERE id = $1 LIMIT 1",
+      [id]
+    );
+    if (owner.rows[0]?.org !== null && owner.rows[0]?.org !== principal.organizationId) {
+      throw new ForgeIQServiceError("FORBIDDEN", "This remediation job belongs to a different organization.");
+    }
+  }
   const correlationId = randomUUID();
   return withTransaction(p, async (client) => {
     const jobStore = store(client);
@@ -178,6 +202,15 @@ export async function rejectRemediationJob(
     throw new ForgeIQServiceError("INVALID_REQUEST", "A rejection reason of at least 3 characters is required.");
   }
   const p = pool ?? requirePool();
+  if (principal.organizationId) {
+    const owner = await p.query<{ org: string | null }>(
+      "SELECT organization_id AS org FROM remediation_jobs WHERE id = $1 LIMIT 1",
+      [id]
+    );
+    if (owner.rows[0]?.org !== null && owner.rows[0]?.org !== principal.organizationId) {
+      throw new ForgeIQServiceError("FORBIDDEN", "This remediation job belongs to a different organization.");
+    }
+  }
   const correlationId = randomUUID();
   return withTransaction(p, async (client) => {
     const jobStore = store(client);
@@ -342,6 +375,15 @@ export async function publishRemediationFix(
     );
   }
   const p = pool ?? requirePool();
+  if (principal.organizationId) {
+    const owner = await p.query<{ org: string | null }>(
+      "SELECT organization_id AS org FROM remediation_jobs WHERE id = $1 LIMIT 1",
+      [id]
+    );
+    if (owner.rows[0]?.org !== null && owner.rows[0]?.org !== principal.organizationId) {
+      throw new ForgeIQServiceError("FORBIDDEN", "This remediation job belongs to a different organization.");
+    }
+  }
   const correlationId = randomUUID();
   const idempotencyKey = publicationIdempotencyKey(id);
   const actor = `${principal.id} (${principal.role})`;

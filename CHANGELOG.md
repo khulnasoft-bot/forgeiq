@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — Phase 3: multi-tenant SaaS & GitHub-connected AI code review
+
+### Added
+
+- **Production identity (GitHub OAuth)** — authorization-code flow using Node `crypto`/`fetch` with no new auth dependency. Opaque 256-bit session tokens stored as SHA-256 hashes in PostgreSQL; `forgeiq_session` cookie (HttpOnly/SameSite=Lax/Secure in production); explicit active-org cookie `forgeiq_org` validated against membership. Login is distinct from GitHub App install; account linking supported via verified GitHub email.
+- **Auth modes** — `identity-provider` when GitHub OAuth + PostgreSQL are configured (even outside production); production without a provider fails closed as `unconfigured`; non-production defaults to local-dev unless explicitly disabled. No homemade password auth.
+- **Multi-tenant schema** (idempotent migration `007_phase3_multi_tenant.sql`) — `forgeiq_users`, `forgeiq_identities`, `forgeiq_sessions`, `forgeiq_organizations`, `forgeiq_organization_memberships`, `forgeiq_organization_invitations`, `forgeiq_github_installations`, `forgeiq_installation_events`, `forgeiq_organization_repositories`, `forgeiq_repository_access`, `forgeiq_pull_requests`, `forgeiq_review_runs`, `forgeiq_review_specialist_runs`, `forgeiq_review_findings`, `forgeiq_ai_usage_events`, `forgeiq_ai_pricing`, plus nullable `organization_id` on legacy platform tables. Roles: `OWNER`, `ADMIN`, `DEVELOPER`, `SECURITY_REVIEWER`, `READ_ONLY`.
+- **Tenant authorization** — `requireOrganizationId` / `requireOrganizationRole` server-side guards; organization scoping on dashboard, security, operations, remediation, audit, review and AI-usage reads; active-org selection validated against membership.
+- **GitHub App lifecycle webhooks** — `installation` and `installation_repositories` events (created, deleted, suspended, unsuspended, new_permissions_accepted, added, removed) persisted idempotently by webhook delivery ID; repo sync/selection; org association; health metadata. Installation access tokens are short-lived and never persisted.
+- **Review result persistence** — dedupe by unique `(installation_id, repository_id, pull_request_number, head_sha)`; worker lease token + conditional finalize fences stale workers; lifecycle queued/running/completed/failed/cancelled; new head SHA creates a new run; validated findings, specialist runs and AI usage events persisted only under an active lease.
+- **API routes** — `GET/POST /api/auth/github` (login), `GET /api/auth/github/callback`, `POST /api/auth/logout`, `POST /api/auth/github/link`; `GET/POST /api/forgeiq/organizations`, `GET/PATCH /api/forgeiq/organizations/[id]`, `GET/POST/PATCH/DELETE members`, `GET/POST invitations`, `POST /api/forgeiq/invitations/accept`; `GET /api/forgeiq/github`, `GET /api/forgeiq/github/installations`, `POST .../installations/connect`, `POST .../[id]/sync`, `POST /api/forgeiq/github/repositories/[id]/select|refresh`; `GET /api/forgeiq/reviews`, `GET /api/forgeiq/reviews/runs`, `GET /api/forgeiq/reviews/[id]`; `GET /api/forgeiq/ai-usage`. Assistant route now requires `assistant:use` and fails closed without a live AI endpoint.
+- **Frontend API boundary** — `getForgeIQApi()` returns the demo adapter only when `FORGEIQ_DEMO_MODE=true` is explicit; otherwise a live backend adapter calls the `/api/forgeiq/*` routes and returns honest empty/unavailable values when no backend is configured (never a silent demo fallback).
+- **Tests** — new unit tests for OAuth state signing/verification, next-path sanitization, session tokens and cookie parsing (81 web tests total).
+- **Docs/env/deployment** — `.env.example`, `README.md`, `PLAN.md`, `CHANGELOG.md`, `apps/web/src/lib/forgeiq/README.md` updated.
+
 ## Unreleased — Phase 2: Web backend integration layer (P0)
 
 ### Added

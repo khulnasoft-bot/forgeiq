@@ -4,7 +4,7 @@ import { jsonSuccess, routeHandler } from "@/lib/forgeiq/http";
 export const dynamic = "force-dynamic";
 
 export const GET = routeHandler(async ({ request }) => {
-  await authorize(request, "security:read");
-  const overview = await getSecurityOverview();
+  const principal = await authorize(request, "security:read");
+  const overview = await getSecurityOverview(principal.organizationId ?? null);
   return jsonSuccess(overview, {});
 });

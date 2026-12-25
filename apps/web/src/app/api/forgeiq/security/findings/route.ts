@@ -5,7 +5,7 @@ import { securityFindingsQuerySchema } from "@/lib/forgeiq/schemas";
 export const dynamic = "force-dynamic";
 
 export const GET = routeHandler(async ({ request, url }) => {
-  await authorize(request, "security:read");
+  const principal = await authorize(request, "security:read");
   const query = parseQuery(url, securityFindingsQuerySchema);
   const pagination = parsePagination(url.searchParams);
   const { findings, total } = await listSecurityFindings({
@@ -21,6 +21,7 @@ export const GET = routeHandler(async ({ request, url }) => {
     direction: query.direction,
     limit: pagination.limit,
     offset: pagination.offset,
+    organizationId: principal.organizationId ?? null,
   });
   return jsonSuccess(
     { findings },
