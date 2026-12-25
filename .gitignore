@@ -10,3 +10,5 @@ dist/
 package-lock.json
 .next/
 next-env.d.ts
+.vercel
+.env*

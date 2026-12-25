@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@forgeiq/remediation": "workspace:*",
-    "@forgeiq/security": "workspace:*"
+    "@forgeiq/security": "workspace:*",
+    "pg": "^8.16.3"
   }
 }

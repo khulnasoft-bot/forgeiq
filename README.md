@@ -249,7 +249,10 @@ The `@forgeiq/github` package exports `verifyGitHubWebhookSignature`, `parseGitH
 - `@forgeiq/git` — read-only local Git integration.
 - `@forgeiq/repository-intel` — scanner, AST indexer, module resolver, workspace graph, cache and context report.
 - `@forgeiq/github` — webhook and GitHub REST pull-request adapters, review publishing and the optional PostgreSQL durable queue.
+- `@forgeiq/security` — security finding contracts, fingerprinting, GitHub alert adapters, SARIF ingestion, malware/SBOM helpers and findings stores.
+- `@forgeiq/remediation` — remediation planning, patch generation, validation, independent review and fix-PR publishing.
 - `@forgeiq/reviewer` — deterministic rules, provider adapters, specialist routing, evidence validation and reporting.
+- `@forgeiq/benchmarks` — deterministic benchmark harness (`pnpm bench`) for security ingestion and remediation.
 - `@forgeiq/cli` — `forgeiq` developer CLI.
 
 ## Safety boundaries
@@ -308,7 +311,16 @@ Phase 3 adds production authentication, multi-tenant organizations, GitHub App o
 
 ### Verification & gaps
 - `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm verify` pass across the workspace.
-- PostgreSQL integration tests are opt-in and skipped without a configured test database.
-- Several `ForgeIQApi` methods return honest empty/unavailable values until their backend endpoints are implemented; live GitHub App publication and production PostgreSQL rollout remain deployment acceptance checks.
+- PostgreSQL integration tests are opt-in and skipped without a configured test database; CI runs them on PostgreSQL 16 and 17.
+- Several `ForgeIQApi` methods return honest empty/unavailable values until their backend endpoints are implemented (audit in `apps/web/src/lib/forgeiq/README.md`); live GitHub App publication and production PostgreSQL rollout remain deployment acceptance checks.
+- Phase 3 is on `main` (merged via PR #43); PR #41 remains open upstream and is not merged automatically.
 
 See `.env.example` for the new Phase 3 environment variables and `docs/PRODUCTION-OPERATIONS.md` for deployment, migration and rollback procedures.
+
+## Phase 5 — Production readiness (in progress)
+
+Roadmap phases are normalized as: Phase 1 Security Foundation, Phase 2 Malware & Code Quality, Phase 3 Multi-tenant SaaS & GitHub-connected Review, Phase 4 Automated Fix PRs, Phase 5 Production Readiness.
+
+- **OPS-006 — GitHub App acceptance (MOCKED IMPLEMENTED AND VERIFIED; LIVE NOT EXECUTED)** — deterministic in-process acceptance suite in `packages/github/src/acceptance.test.ts` covers webhook intake and dedupe, worker claim/heartbeat, exact-head review and advisory check-run publication, stale/closed/draft safety, duplicate-head suppression, concurrent claim, lease loss and expired-lease recovery. The opt-in live runner (`FORGEIQ_GITHUB_ACCEPTANCE=1 pnpm test:live:github`) additionally verifies installation lifecycle and repository selection and writes a sanitized report. See `docs/LIVE-GITHUB-APP-ACCEPTANCE.md`.
+- **OPS-007 — Benchmarks** — `pnpm bench` runs deterministic synthetic workloads for fingerprinting, SARIF, findings stores (in-memory plus optional PostgreSQL), Dependabot sync, remediation planning/patching/validation/review, the static pipeline and an end-to-end sweep. It reports ops/sec, mean/p50/p95/p99 latency, heap delta and workload size, and writes a `forgeiq.bench.report.v1` JSON report with `--json <path>`. Baseline and methodology: `docs/BENCHMARKS.md`, `docs/benchmarks/baseline.json`.
+- **Deployment** — canonical split: `apps/web` (Next.js) on Vercel, `forgeiq-github-webhook`, `forgeiq-github-review-worker` and `forgeiq-postgres` on Render (`render.yaml`). PostgreSQL 16/17 integration suites and a disposable `pg_dump`/restore drill were executed and verified locally; live cloud deployment on Vercel/Render and Docker image builds are **NOT EXECUTED**; procedures are in `docs/PRODUCTION-OPERATIONS.md`.
