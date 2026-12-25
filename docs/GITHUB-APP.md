@@ -135,6 +135,26 @@ FORGEIQ_GITHUB_WEBHOOK_SECRET="<GitHub webhook secret>" \
 pnpm --filter @forgeiq/webhook start
 ```
 
+### Vercel deployment (`apps/web`)
+
+The Next.js console in `apps/web` also hosts the GitHub App endpoints, so a single
+Vercel project can serve the UI, the signed webhook receiver and the worker drain.
+Set the Vercel project Root Directory to `apps/web` (Framework Preset: Next.js).
+
+- `POST /api/github/webhooks` (alias `POST /webhooks/github`) — verifies
+  `x-hub-signature-256`, persists the delivery, and schedules a bounded inline
+  drain with `after()` so a queued review starts right away. Set
+  `FORGEIQ_GITHUB_WORKER_INLINE=false` to disable the inline drain.
+- `GET`/`POST /api/github/worker` — authenticates with `Authorization: Bearer
+  $CRON_SECRET` (fails closed when unset), applies the queue migrations and runs
+  one bounded worker drain. `apps/web/vercel.json` registers a daily cron sweep
+  for retries because Vercel Hobby accounts allow only one cron run per day.
+
+Per-minute retries need a Vercel Pro plan (set the cron schedule to
+`* * * * *`), or an external scheduler that calls `/api/github/worker` with the
+`CRON_SECRET` bearer token. Pending retries are always reclaimed by the next
+drain after their lease expires.
+
 ## Live GitHub App acceptance
 
 The live acceptance runner is fail-closed and opt-in. It requires an approved disposable repository,

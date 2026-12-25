@@ -153,6 +153,15 @@ export type {
 } from "./platform-store.js";
 
 export {
+  createPlatformReviewJobProcessor,
+  safeGitHubReviewFailureCode
+} from "./platform-review-processor.js";
+export type {
+  PlatformReviewJobProcessorOptions,
+  PlatformReviewJobResult
+} from "./platform-review-processor.js";
+
+export {
   parseGitHubInstallationWebhook,
   applyGitHubInstallationWebhookEvent
 } from "./installation-webhook.js";

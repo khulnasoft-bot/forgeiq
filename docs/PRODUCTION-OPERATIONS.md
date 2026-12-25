@@ -268,3 +268,93 @@ Alert on:
 - Database connections at 80% of the pool or server limit.
 - Migration startup failures.
 - Replication lag and failed backup/PITR verification.
+
+## Canonical deployment topology
+
+Do not run overlapping production deployments of the same service. The canonical split is:
+
+| Component | Host | Configuration |
+| --- | --- | --- |
+| Customer web console (`apps/web`, Next.js) | Vercel (linked project) | Project root `apps/web`; build `pnpm --filter @forgeiq/web build`; SSR/route handlers use the production `FORGEIQ_POSTGRES_URL` |
+| GitHub webhook receiver (`apps/webhook`) | Render web service, Docker | `apps/webhook/Dockerfile`, health check `/readyz` (`render.yaml`) |
+| GitHub review worker (`apps/worker`) | Render worker, Docker | `apps/worker/Dockerfile` (`render.yaml`) |
+| PostgreSQL queue/tenant database | Render PostgreSQL | `forgeiq-postgres` (`render.yaml`), migrations `001`–`007` |
+
+- `apps/web` has its own Dockerfile-free Vercel deployment; it is not part of `render.yaml`.
+- The webhook and worker processes stay separate from the web app so their scales, secrets and health
+  checks remain independent.
+- `FORGEIQ_POSTGRES_URL` is the single database connection name for all three services.
+- Web health endpoint: `GET /api/health` returns `{ "status": "ok" }` (no auth, no database, no
+  internal details). The Next.js `/api/forgeiq/status` route reports live backend availability to the
+  authenticated console.
+- Webhook health endpoints: `/healthz` (liveness), `/readyz` (database readiness), `/metrics`
+  (bearer-protected Prometheus metrics).
+- Worker heartbeat visibility: `Worker hosts call queue.heartbeatWorker(workerId)`; the webhook
+  operational snapshot (`getOperationalSnapshot`, 90 s window) and Prometheus alerts expose missing
+  heartbeats, expired leases, dead letters and queue age.
+
+## Environment separation
+
+- **Local development**: `FORGEIQ_WEB_AUTH_MODE=local-dev`, local or absent PostgreSQL, no GitHub
+  App credentials. Live acceptance and benchmarks are opt-in only.
+- **Automated tests**: no external credentials required. PostgreSQL integration tests use a
+  disposable database when `FORGEIQ_POSTGRES_URL` is set; otherwise they are reported as skipped.
+  CI runs the suite against PostgreSQL 16 and 17.
+- **Preview deployment (Vercel)**: previews must not receive production secrets. Use a separate
+  preview database and OAuth/App credentials, or leave the database unset so the console shows an
+  explicit **Unavailable** state (never fabricated data).
+- **Production**: secrets injected from the host secret manager (Render secret env / Vercel env
+  vars); never share production secrets with preview deployments or the local `.env` files.
+
+## Release deployment order
+
+1. Provision infrastructure (PostgreSQL, webhook, worker, web project).
+2. Provision secrets for the target environment (database URL, GitHub App ID/private key, webhook
+   secret, OAuth client, session secret, metrics bearer token).
+3. Apply compatible migrations `001`–`007` in numeric order using the release migration process
+   (`./scripts/migrate-postgres.sh` or the Render pre-deploy step). Do not run schema migrations on
+   every web request; the webhook/worker startup runners apply them inside a transaction-level
+   advisory lock only as a safety net.
+4. Deploy backend services (webhook, then worker).
+5. Deploy the frontend (`apps/web` on Vercel).
+6. Verify health: webhook `/healthz` + `/readyz`, web `/api/health`, queue operational snapshot
+   (no stuck leases/dead letters).
+7. Validate authentication (OAuth sign-in, organization membership, session expiry/revocation).
+8. Validate GitHub integration (App installation webhook, repository selection, review publication
+   on a disposable PR, check-run policy).
+9. Verify rollback procedure (see Migration rollback below) before announcing completion.
+
+## Non-production restore verification
+
+Backup creation alone does not demonstrate restore readiness. Run this drill against disposable
+databases only; never restore over the live production database.
+
+1. Create a disposable source database and a disposable target database (separate names/instances).
+2. Apply migrations `001`–`007` to the source database.
+3. Insert representative fixtures: users/organizations/memberships, installations/repositories,
+   pull requests/review runs/findings, security findings, remediation jobs, queue delivery + job
+   rows with a leased job, and audit events.
+4. Take a backup (provider snapshot or `pg_dump`) of the source database.
+5. Restore the backup into the target database (never the source or production).
+6. Verify:
+   - Row counts per table match between source and target.
+   - Foreign keys/relationships (organization → installation → repository → review run → findings) are intact.
+   - Indexes and constraints exist (`\d+`, `pg_indexes`).
+   - Queue and lease state is consistent (leased jobs retain fencing tokens and `locked_until`).
+   - Organization isolation holds: tenant-scoped queries for organization A never return organization B rows.
+7. Confirm a clean queue claim and a harmless duplicate webhook delivery against the restored database.
+8. Destroy both disposable databases.
+
+## Production acceptance status (recorded)
+
+| Item | Status |
+| --- | --- |
+| PostgreSQL 16 integration suite | **EXECUTED AND VERIFIED** locally on PostgreSQL 16.16: 11/11 passing × 3 runs against disposable clusters; CI matrix configured in `.github/workflows/verify.yml` |
+| PostgreSQL 17 integration suite | **EXECUTED AND VERIFIED** locally on PostgreSQL 17.12: 11/11 passing × 3 runs against disposable clusters; CI matrix configured |
+| Backup/restore drill | **EXECUTED AND VERIFIED** locally on PostgreSQL 16.16 using disposable databases: `pg_dump` → restore → row counts, 78 indexes, 32 foreign keys, lease/fencing state and organization-scoped rows matched; disposables destroyed. Cloud-provider PITR remains to be verified with the hosting provider. |
+| Canonical web deployment on Vercel | Configuration documented; live deployment **NOT EXECUTED** |
+| Render webhook/worker deployment | `render.yaml` describes both services; live deployment **NOT EXECUTED** |
+| Live GitHub App acceptance | **NOT EXECUTED** (`docs/LIVE-GITHUB-APP-ACCEPTANCE.md`) |
+| Mocked GitHub App acceptance | Executed and passing in `pnpm test` (`packages/github/src/acceptance.test.ts`) |
+| Benchmarks baseline | Recorded in `docs/BENCHMARKS.md` / `docs/benchmarks/baseline.json`; PostgreSQL suites executed on PostgreSQL 16.16 and 17.12 (`docs/benchmarks/postgresql-16.json`, `postgresql-17.json`) |
+| Docker image builds (webhook/worker) | **NOT EXECUTED** (no Docker daemon in the sandbox); `apps/web` has no Dockerfile under the canonical Vercel hosting strategy |

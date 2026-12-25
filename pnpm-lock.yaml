@@ -248,12 +248,21 @@ importers:
       '@forgeiq/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@forgeiq/git':
+        specifier: workspace:*
+        version: link:../../packages/git
       '@forgeiq/github':
         specifier: workspace:*
         version: link:../../packages/github
       '@forgeiq/remediation':
         specifier: workspace:*
         version: link:../../packages/remediation
+      '@forgeiq/repository-intel':
+        specifier: workspace:*
+        version: link:../../packages/repository-intel
+      '@forgeiq/reviewer':
+        specifier: workspace:*
+        version: link:../../packages/reviewer
       '@forgeiq/security':
         specifier: workspace:*
         version: link:../../packages/security
@@ -389,6 +398,9 @@ importers:
       '@forgeiq/security':
         specifier: workspace:*
         version: link:../security
+      pg:
+        specifier: ^8.16.3
+        version: 8.23.1
 
   packages/contracts: {}
 

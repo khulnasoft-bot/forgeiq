@@ -1,0 +1,482 @@
+{
+  "schemaVersion": "forgeiq.bench.report.v1",
+  "generatedAt": "2026-12-25T10:00:03.151Z",
+  "runtime": {
+    "node": "v24.16.0",
+    "v8": "13.6.233.17-node.49",
+    "platform": "linux",
+    "release": "6.18.67",
+    "arch": "x64",
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.90GHz",
+    "cpuCount": 4,
+    "totalMemoryMiB": 8403
+  },
+  "configuration": {
+    "scale": 1,
+    "warmupScale": 1,
+    "quick": false,
+    "postgresConfigured": true
+  },
+  "results": [
+    {
+      "status": "measured",
+      "name": "security/fingerprint-batch(small)",
+      "category": "security",
+      "workload": "100 fingerprints per iteration",
+      "iterations": 200,
+      "warmupIterations": 10,
+      "totalMs": 33.334081999999995,
+      "opsPerSec": 5999.865243026642,
+      "meanMs": 0.1662646649999997,
+      "p50Ms": 0.15185999999999922,
+      "p95Ms": 0.20265499999999292,
+      "p99Ms": 0.8397310000000004,
+      "memory": {
+        "heapUsedBeforeMiB": 7.039115905761719,
+        "heapUsedAfterMiB": 6.938499450683594,
+        "heapDeltaMiB": -0.100616455078125,
+        "rssAfterMiB": 63.828125
+      }
+    },
+    {
+      "status": "measured",
+      "name": "security/fingerprint-batch(large)",
+      "category": "security",
+      "workload": "10,000 SHA-256 fingerprints per iteration",
+      "iterations": 10,
+      "warmupIterations": 2,
+      "totalMs": 122.92998100000001,
+      "opsPerSec": 81.34712068327741,
+      "meanMs": 12.2905962,
+      "p50Ms": 11.679667999999992,
+      "p95Ms": 13.268943999999976,
+      "p99Ms": 13.268943999999976,
+      "memory": {
+        "heapUsedBeforeMiB": 8.649261474609375,
+        "heapUsedAfterMiB": 10.652374267578125,
+        "heapDeltaMiB": 2.00311279296875,
+        "rssAfterMiB": 70.1015625
+      }
+    },
+    {
+      "status": "measured",
+      "name": "security/sarif-parse(small)",
+      "category": "security",
+      "workload": "50 results, 10 rules, 1 location each",
+      "iterations": 300,
+      "warmupIterations": 10,
+      "totalMs": 64.41690200000002,
+      "opsPerSec": 4657.162804879997,
+      "meanMs": 0.2145166033333349,
+      "p50Ms": 0.1773340000000303,
+      "p95Ms": 0.3105639999999994,
+      "p99Ms": 0.6487659999999948,
+      "memory": {
+        "heapUsedBeforeMiB": 8.182830810546875,
+        "heapUsedAfterMiB": 10.0882568359375,
+        "heapDeltaMiB": 1.905426025390625,
+        "rssAfterMiB": 71.6796875
+      }
+    },
+    {
+      "status": "measured",
+      "name": "security/sarif-parse(medium)",
+      "category": "security",
+      "workload": "200 results, 20 rules, 1 location each",
+      "iterations": 150,
+      "warmupIterations": 10,
+      "totalMs": 117.65259600000002,
+      "opsPerSec": 1274.9399936742575,
+      "meanMs": 0.7840278866666688,
+      "p50Ms": 0.7034600000000069,
+      "p95Ms": 1.2030540000000087,
+      "p99Ms": 1.3639479999999935,
+      "memory": {
+        "heapUsedBeforeMiB": 11.347862243652344,
+        "heapUsedAfterMiB": 10.940567016601562,
+        "heapDeltaMiB": -0.40729522705078125,
+        "rssAfterMiB": 78.5703125
+      }
+    },
+    {
+      "status": "measured",
+      "name": "security/sarif-parse(large)",
+      "category": "security",
+      "workload": "2,000 results, 20 rules, 1 location each",
+      "iterations": 20,
+      "warmupIterations": 2,
+      "totalMs": 165.56897999999995,
+      "opsPerSec": 120.79557414679975,
+      "meanMs": 8.277082749999996,
+      "p50Ms": 8.142007000000035,
+      "p95Ms": 10.088127999999983,
+      "p99Ms": 10.924667999999997,
+      "memory": {
+        "heapUsedBeforeMiB": 16.376327514648438,
+        "heapUsedAfterMiB": 12.974296569824219,
+        "heapDeltaMiB": -3.4020309448242188,
+        "rssAfterMiB": 95.4296875
+      }
+    },
+    {
+      "status": "measured",
+      "name": "security/sarif-parse(large-locations)",
+      "category": "security",
+      "workload": "500 results, 20 rules, 20 locations each (10,000 locations)",
+      "iterations": 20,
+      "warmupIterations": 2,
+      "totalMs": 56.12070600000004,
+      "opsPerSec": 356.37470419563124,
+      "meanMs": 2.8049357499999985,
+      "p50Ms": 2.8319720000000643,
+      "p95Ms": 4.651251000000002,
+      "p99Ms": 4.956245000000081,
+      "memory": {
+        "heapUsedBeforeMiB": 18.42975616455078,
+        "heapUsedAfterMiB": 23.194190979003906,
+        "heapDeltaMiB": 4.764434814453125,
+        "rssAfterMiB": 117.04296875
+      }
+    },
+    {
+      "status": "measured",
+      "name": "security/store-memory-upsert",
+      "category": "security",
+      "workload": "1 finding upsert",
+      "iterations": 5000,
+      "warmupIterations": 100,
+      "totalMs": 55.86890799999992,
+      "opsPerSec": 89495.21619430985,
+      "meanMs": 0.011023576400000502,
+      "p50Ms": 0.009952999999995882,
+      "p95Ms": 0.011443999999983134,
+      "p99Ms": 0.018119000000069718,
+      "memory": {
+        "heapUsedBeforeMiB": 23.687957763671875,
+        "heapUsedAfterMiB": 17.651473999023438,
+        "heapDeltaMiB": -6.0364837646484375,
+        "rssAfterMiB": 117.16796875
+      }
+    },
+    {
+      "status": "measured",
+      "name": "security/store-memory-duplicate-upsert",
+      "category": "security",
+      "workload": "1 duplicate-fingerprint upsert",
+      "iterations": 5000,
+      "warmupIterations": 100,
+      "totalMs": 52.563451999999984,
+      "opsPerSec": 95123.1285190326,
+      "meanMs": 0.010399785600001155,
+      "p50Ms": 0.009672000000023218,
+      "p95Ms": 0.01096400000005815,
+      "p99Ms": 0.016849999999976717,
+      "memory": {
+        "heapUsedBeforeMiB": 19.18854522705078,
+        "heapUsedAfterMiB": 27.83349609375,
+        "heapDeltaMiB": 8.644950866699219,
+        "rssAfterMiB": 117.79296875
+      }
+    },
+    {
+      "status": "measured",
+      "name": "security/store-memory-batch-upsert(500)",
+      "category": "security",
+      "workload": "500 finding upserts per iteration",
+      "iterations": 100,
+      "warmupIterations": 5,
+      "totalMs": 522.106982,
+      "opsPerSec": 191.53162751613996,
+      "meanMs": 5.22036808999999,
+      "p50Ms": 4.86927199999991,
+      "p95Ms": 6.820840999999973,
+      "p99Ms": 8.052779999999984,
+      "memory": {
+        "heapUsedBeforeMiB": 24.46343994140625,
+        "heapUsedAfterMiB": 15.55389404296875,
+        "heapDeltaMiB": -8.9095458984375,
+        "rssAfterMiB": 117.91796875
+      }
+    },
+    {
+      "status": "measured",
+      "name": "security/store-memory-query(500 findings)",
+      "category": "security",
+      "workload": "listByRepository over 500 findings",
+      "iterations": 500,
+      "warmupIterations": 20,
+      "totalMs": 18.105097000000114,
+      "opsPerSec": 27616.532515677594,
+      "meanMs": 0.03609815600000093,
+      "p50Ms": 0.03357400000004418,
+      "p95Ms": 0.042832999999973254,
+      "p99Ms": 0.06098900000006324,
+      "memory": {
+        "heapUsedBeforeMiB": 18.345626831054688,
+        "heapUsedAfterMiB": 21.12779998779297,
+        "heapDeltaMiB": 2.7821731567382812,
+        "rssAfterMiB": 120.23046875
+      }
+    },
+    {
+      "status": "measured",
+      "name": "security/store-postgres-upsert",
+      "category": "security",
+      "workload": "1 PostgreSQL finding upsert",
+      "iterations": 500,
+      "warmupIterations": 10,
+      "totalMs": 134.89538900000002,
+      "opsPerSec": 3706.5759156526833,
+      "meanMs": 0.2695091659999998,
+      "p50Ms": 0.2507379999999557,
+      "p95Ms": 0.36093800000003284,
+      "p99Ms": 0.47372199999995246,
+      "memory": {
+        "heapUsedBeforeMiB": 13.116950988769531,
+        "heapUsedAfterMiB": 20.200462341308594,
+        "heapDeltaMiB": 7.0835113525390625,
+        "rssAfterMiB": 124.78515625
+      }
+    },
+    {
+      "status": "measured",
+      "name": "security/store-postgres-duplicate-upsert",
+      "category": "security",
+      "workload": "1 PostgreSQL duplicate-fingerprint upsert",
+      "iterations": 500,
+      "warmupIterations": 10,
+      "totalMs": 106.96249699999998,
+      "opsPerSec": 4674.53559914556,
+      "meanMs": 0.21371519200000194,
+      "p50Ms": 0.20591000000013082,
+      "p95Ms": 0.2418920000000071,
+      "p99Ms": 0.30300899999997455,
+      "memory": {
+        "heapUsedBeforeMiB": 20.183517456054688,
+        "heapUsedAfterMiB": 13.680465698242188,
+        "heapDeltaMiB": -6.5030517578125,
+        "rssAfterMiB": 125.66015625
+      }
+    },
+    {
+      "status": "measured",
+      "name": "security/store-postgres-batch-upsert(100)",
+      "category": "security",
+      "workload": "100 PostgreSQL finding upserts per iteration",
+      "iterations": 20,
+      "warmupIterations": 2,
+      "totalMs": 439.6447099999998,
+      "opsPerSec": 45.491278628145004,
+      "meanMs": 21.98134355000002,
+      "p50Ms": 21.469450999999935,
+      "p95Ms": 24.912800999999945,
+      "p99Ms": 28.465286000000106,
+      "memory": {
+        "heapUsedBeforeMiB": 16.051361083984375,
+        "heapUsedAfterMiB": 24.100059509277344,
+        "heapDeltaMiB": 8.048698425292969,
+        "rssAfterMiB": 121.73828125
+      }
+    },
+    {
+      "status": "measured",
+      "name": "security/store-postgres-query(100 findings)",
+      "category": "security",
+      "workload": "PostgreSQL listByRepository over 100 findings",
+      "iterations": 200,
+      "warmupIterations": 10,
+      "totalMs": 653.6331129999999,
+      "opsPerSec": 305.98205020864674,
+      "meanMs": 3.2675623850000033,
+      "p50Ms": 2.8853430000003755,
+      "p95Ms": 4.7948599999999715,
+      "p99Ms": 4.950574999999844,
+      "memory": {
+        "heapUsedBeforeMiB": 24.19818878173828,
+        "heapUsedAfterMiB": 14.824012756347656,
+        "heapDeltaMiB": -9.374176025390625,
+        "rssAfterMiB": 124.3984375
+      }
+    },
+    {
+      "status": "measured",
+      "name": "remediation/plan",
+      "category": "remediation",
+      "workload": "1 finding remediation plan",
+      "iterations": 50000,
+      "warmupIterations": 1000,
+      "totalMs": 13.726026999999704,
+      "opsPerSec": 3642714.676286232,
+      "meanMs": 0.00017874424000067848,
+      "p50Ms": 0.00013799999987895717,
+      "p95Ms": 0.00029700000004595495,
+      "p99Ms": 0.0004169999997429841,
+      "memory": {
+        "heapUsedBeforeMiB": 15.387237548828125,
+        "heapUsedAfterMiB": 27.43987274169922,
+        "heapDeltaMiB": 12.052635192871094,
+        "rssAfterMiB": 126.3828125
+      }
+    },
+    {
+      "status": "measured",
+      "name": "remediation/dependency-patch",
+      "category": "remediation",
+      "workload": "1 dependency-bump patch generation",
+      "iterations": 10000,
+      "warmupIterations": 200,
+      "totalMs": 143.97114900000042,
+      "opsPerSec": 69458.36071642362,
+      "meanMs": 0.01424349839999968,
+      "p50Ms": 0.013040000000273722,
+      "p95Ms": 0.02097300000014002,
+      "p99Ms": 0.026502000000164116,
+      "memory": {
+        "heapUsedBeforeMiB": 22.7476806640625,
+        "heapUsedAfterMiB": 26.891441345214844,
+        "heapDeltaMiB": 4.143760681152344,
+        "rssAfterMiB": 157.97265625
+      }
+    },
+    {
+      "status": "measured",
+      "name": "remediation/path-allowlist",
+      "category": "remediation",
+      "workload": "100 paths × 6 allowlist patterns",
+      "iterations": 5000,
+      "warmupIterations": 100,
+      "totalMs": 3097.885573,
+      "opsPerSec": 1614.004094785847,
+      "meanMs": 0.6195016376000021,
+      "p50Ms": 0.5795100000000275,
+      "p95Ms": 0.947552000000087,
+      "p99Ms": 1.016899000000194,
+      "memory": {
+        "heapUsedBeforeMiB": 41.566314697265625,
+        "heapUsedAfterMiB": 36.632347106933594,
+        "heapDeltaMiB": -4.933967590332031,
+        "rssAfterMiB": 158.22265625
+      }
+    },
+    {
+      "status": "measured",
+      "name": "remediation/manifest-validation",
+      "category": "remediation",
+      "workload": "validate dependency manifest patch against base files",
+      "iterations": 20000,
+      "warmupIterations": 500,
+      "totalMs": 908.2813749999996,
+      "opsPerSec": 22019.6081858444,
+      "meanMs": 0.045360057049995885,
+      "p50Ms": 0.04269600000043283,
+      "p95Ms": 0.06254900000021735,
+      "p99Ms": 0.07924000000002707,
+      "memory": {
+        "heapUsedBeforeMiB": 36.22639465332031,
+        "heapUsedAfterMiB": 31.05725860595703,
+        "heapDeltaMiB": -5.169136047363281,
+        "rssAfterMiB": 158.55859375
+      }
+    },
+    {
+      "status": "measured",
+      "name": "remediation/code-patch-validation",
+      "category": "remediation",
+      "workload": "validate source-code patch against allowlist + base files",
+      "iterations": 20000,
+      "warmupIterations": 500,
+      "totalMs": 59.73923399999967,
+      "opsPerSec": 334788.35701174394,
+      "meanMs": 0.0029378425999967476,
+      "p50Ms": 0.002817999999933818,
+      "p95Ms": 0.0032570000003033783,
+      "p99Ms": 0.004641999999876134,
+      "memory": {
+        "heapUsedBeforeMiB": 37.073509216308594,
+        "heapUsedAfterMiB": 20.57459259033203,
+        "heapDeltaMiB": -16.498916625976562,
+        "rssAfterMiB": 158.80859375
+      }
+    },
+    {
+      "status": "measured",
+      "name": "remediation/independent-review",
+      "category": "remediation",
+      "workload": "1 independent review of a validated patch",
+      "iterations": 50000,
+      "warmupIterations": 1000,
+      "totalMs": 55.5072339999997,
+      "opsPerSec": 900783.4906707885,
+      "meanMs": 0.001060587280000691,
+      "p50Ms": 0.0010229999998045969,
+      "p95Ms": 0.0011889999996128608,
+      "p99Ms": 0.0018019999997704872,
+      "memory": {
+        "heapUsedBeforeMiB": 25.43950653076172,
+        "heapUsedAfterMiB": 46.86753845214844,
+        "heapDeltaMiB": 21.42803192138672,
+        "rssAfterMiB": 159.7109375
+      }
+    },
+    {
+      "status": "measured",
+      "name": "security/sync-dependabot(50 alerts)",
+      "category": "security",
+      "workload": "50 Dependabot alerts ingested into in-memory store",
+      "iterations": 30,
+      "warmupIterations": 3,
+      "totalMs": 34.6965739999996,
+      "opsPerSec": 864.6386816173939,
+      "meanMs": 1.1563358000001245,
+      "p50Ms": 1.1429729999999836,
+      "p95Ms": 1.3345330000001923,
+      "p99Ms": 1.481525000000147,
+      "memory": {
+        "heapUsedBeforeMiB": 26.251693725585938,
+        "heapUsedAfterMiB": 39.06121826171875,
+        "heapDeltaMiB": 12.809524536132812,
+        "rssAfterMiB": 159.5234375
+      }
+    },
+    {
+      "status": "measured",
+      "name": "remediation/pipeline(static)",
+      "category": "remediation",
+      "workload": "1 static remediation pipeline run (plan → patch → validate → review)",
+      "iterations": 2000,
+      "warmupIterations": 50,
+      "totalMs": 129.11640399999942,
+      "opsPerSec": 15489.898556964217,
+      "meanMs": 0.06449600550001469,
+      "p50Ms": 0.06128999999964435,
+      "p95Ms": 0.07094300000062503,
+      "p99Ms": 0.09765400000014779,
+      "memory": {
+        "heapUsedBeforeMiB": 41.37754821777344,
+        "heapUsedAfterMiB": 36.43841552734375,
+        "heapDeltaMiB": -4.9391326904296875,
+        "rssAfterMiB": 160.3984375
+      }
+    },
+    {
+      "status": "measured",
+      "name": "remediation/sweep(25 findings)",
+      "category": "remediation",
+      "workload": "25 findings swept end to end over a temp checkout",
+      "iterations": 30,
+      "warmupIterations": 2,
+      "totalMs": 118.3876709999995,
+      "opsPerSec": 253.40476543372603,
+      "meanMs": 3.9459881999999804,
+      "p50Ms": 3.8811670000004597,
+      "p95Ms": 4.3891139999996085,
+      "p99Ms": 4.666457999999693,
+      "memory": {
+        "heapUsedBeforeMiB": 41.40843963623047,
+        "heapUsedAfterMiB": 44.47876739501953,
+        "heapDeltaMiB": 3.0703277587890625,
+        "rssAfterMiB": 160.7734375
+      }
+    }
+  ]
+}

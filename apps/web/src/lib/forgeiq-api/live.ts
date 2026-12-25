@@ -27,10 +27,12 @@ import type {
   SpecialistStatus,
   TeamInvitation,
   TeamMember,
+  TeamRole,
   RemediationJobRecord,
   SearchItem,
 } from "./types";
 import type { ForgeIQApi, ForgeIQApiMode } from "./types";
+import type { OrganizationRole } from "@/lib/forgeiq/auth";
 import type {
   PullRequestSummary as ServicePullRequestSummary,
   ReviewRunSummary as ServiceReviewRunSummary,
@@ -38,6 +40,10 @@ import type {
   ReviewSpecialistSummary as ServiceReviewSpecialistSummary,
   ReviewFindingRecord as ServiceReviewFindingRecord,
 } from "@/lib/forgeiq/services/reviews";
+import type {
+  MemberRecord as ServiceMemberRecord,
+  OrganizationRecord as ServiceOrganizationRecord,
+} from "@/lib/forgeiq/services/organizations";
 import { isExplicitDemoMode, getPlatformConfig } from "@/lib/forgeiq/config";
 import { ForgeIQServiceError } from "@/lib/forgeiq/errors";
 
@@ -263,6 +269,42 @@ function initialsForName(name: string, login: string): string {
   return login.slice(0, 2).toUpperCase();
 }
 
+function mapOrganization(source: ServiceOrganizationRecord): Organization {
+  return {
+    ...source,
+    initials: initialsForName(source.name, source.slug),
+    billingEmail: source.billingEmail ?? "",
+    securityContact: source.securityContact ?? "",
+  };
+}
+
+const TEAM_ROLE_BY_ORGANIZATION_ROLE: Record<OrganizationRole, TeamRole> = {
+  OWNER: "Owner",
+  ADMIN: "Admin",
+  DEVELOPER: "Member",
+  SECURITY_REVIEWER: "Maintainer",
+  READ_ONLY: "Auditor",
+};
+
+function mapTeamMember(source: ServiceMemberRecord): TeamMember {
+  const role = TEAM_ROLE_BY_ORGANIZATION_ROLE[source.role] ?? "Auditor";
+  const name = source.displayName.trim() || source.email;
+  return {
+    id: source.userId,
+    name,
+    email: source.email,
+    initials: initialsForName(name, source.email),
+    role,
+    // No two-factor enrollment is recorded server-side yet, so report not-enrolled rather than assume enabled.
+    twoFactor: false,
+    // Membership rows only store the last login; use the join date when the member has never signed in.
+    lastActiveAt: source.lastLoginAt ?? source.joinedAt,
+    joinedAt: source.joinedAt,
+    // Membership grants organization-wide repository access; per-member repository scoping does not exist yet.
+    repositories: role === "Auditor" ? "Read-only · all repositories" : "All repositories",
+  };
+}
+
 function mapPullRequestSummary(source: ServicePullRequestSummary): PullRequest {
   const authorName = source.authorLogin;
   return {
@@ -439,7 +481,8 @@ export class LiveForgeIQApi implements ForgeIQApi {
     const config = getPlatformConfig();
     if (!config.databaseConfigured) return [];
     const payload = await fetchJson("/api/forgeiq/organizations");
-    return unwrap<Organization[]>(payload) ?? [];
+    const data = unwrap<{ organizations: ServiceOrganizationRecord[] }>(payload);
+    return (data?.organizations ?? []).map(mapOrganization);
   }
 
   async getRepositories(): Promise<Repository[]> {
@@ -562,7 +605,14 @@ export class LiveForgeIQApi implements ForgeIQApi {
   }
 
   async getTeamMembers(): Promise<TeamMember[]> {
-    return [];
+    const config = getPlatformConfig();
+    if (!config.databaseConfigured) return [];
+    const organizations = await this.getOrganizations();
+    const organizationId = organizations[0]?.id;
+    if (!organizationId) return [];
+    const payload = await fetchJson(`/api/forgeiq/organizations/${encodeURIComponent(organizationId)}/members`);
+    const data = unwrap<{ members: ServiceMemberRecord[] }>(payload);
+    return (data?.members ?? []).map(mapTeamMember);
   }
 
   async listTeamInvitations(): Promise<TeamInvitation[]> {
