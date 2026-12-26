@@ -1,12 +1,12 @@
 {
   "version": 1,
   "repositoryId": "626e93f0-f8cf-4e9f-aa36-d27fafffad04",
-  "currentSnapshotId": "e1efd0bf-3156-4f1c-8c31-e4de0cba6310",
+  "currentSnapshotId": "2f251cd5-0a01-40fa-b756-c2cbf4e0f6af",
   "schemaVersion": "1.0.0",
   "analyzer": {
     "name": "forgeiq-repository-intel",
     "version": "0.2.4"
   },
-  "updatedAt": "2026-12-26T22:03:22.362Z",
-  "fingerprint": "bfc56b68091d79c9afcee8c088293f373bab714bddd11bb843033bc0b034025e"
+  "updatedAt": "2026-12-26T23:10:07.928Z",
+  "fingerprint": "f0c4d230d559dcb1c50baa4edcb19ba6facfa1e25d4d4dc11eb9ddde0d7816d1"
 }

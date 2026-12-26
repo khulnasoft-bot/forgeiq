@@ -73,7 +73,10 @@ export const RepositoryAnalysisMetadataSchema = z.object({
     scannedFiles: z.number().int().nonnegative(),
     cache: z.object({
       enabled: z.boolean(), hits: z.number().int().nonnegative(),
-      misses: z.number().int().nonnegative(), removedEntries: z.number().int().nonnegative()
+      misses: z.number().int().nonnegative(), removedEntries: z.number().int().nonnegative(),
+      discoveredFiles: z.number().int().nonnegative().optional(),
+      excludedFiles: z.number().int().nonnegative().optional(),
+      excludedDirectories: z.number().int().nonnegative().optional()
     }).strict()
   }).strict()
 }).strict();

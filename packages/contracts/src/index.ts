@@ -53,6 +53,12 @@ export interface IndexCacheStats {
   cacheHits: number;
   cacheMisses: number;
   removedEntries: number;
+  /** Walked source files plus policy-excluded files; present when a path policy ran. */
+  discoveredFiles?: number;
+  /** Files rejected by the path policy before any content read; present when a path policy ran. */
+  excludedFiles?: number;
+  /** Directories pruned by the path policy before descending; present when a path policy ran. */
+  excludedDirectories?: number;
 }
 
 export interface ProjectMetadata {

@@ -74,6 +74,9 @@ export interface ForgeIQRepositoryIndex {
     cacheHits: number;
     cacheMisses: number;
     removedEntries: number;
+    discoveredFiles?: number;
+    excludedFiles?: number;
+    excludedDirectories?: number;
   };
   files: ForgeIQIndexedSourceFile[];
   dependencyEdges: Array<{ from: string; to: string }>;
@@ -90,6 +93,7 @@ export interface ForgeIQScanOptions {
   maxFileBytes?: number;
   cache?: boolean;
   cacheDirectory?: string;
+  shouldIncludePath?: (relativePath: string, kind: "file" | "directory") => boolean;
 }
 
 /** The minimal public project-config result required for ForgeIQ's own resolver. */
@@ -198,6 +202,26 @@ function isIncludedBySuper(relativePath: string, config: SuperConfig): boolean {
   return !excluded || included;
 }
 
+/**
+ * Pre-read path policy handed to ForgeIQ's walker. Files reuse the exact
+ * post-scan predicate; directories are pruned only when an exclude glob
+ * provably covers every descendant (`dir/` prefix form) or the directory
+ * itself is a secret path. When include patterns are configured they can
+ * override exclusions for matching files, so directory pruning is disabled
+ * entirely — descendants are still filtered individually before any read.
+ */
+function createSuperPathPolicy(config: SuperConfig): (relativePath: string, kind: "file" | "directory") => boolean {
+  return (relativePath, kind) => {
+    const normalized = relativePath.replaceAll("\\", "/");
+    if (kind === "directory") {
+      if (isSecretPath(normalized)) return false;
+      if (config.indexing.include.length > 0) return true;
+      return !config.indexing.exclude.some((glob) => globToRegExp(glob).test(`${normalized}/`));
+    }
+    return isIncludedBySuper(normalized, config);
+  };
+}
+
 function toAnalyzedFile(
   file: ForgeIQIndexedSourceFile,
   scannedAt: string,
@@ -258,6 +282,7 @@ export class ForgeIQRepositoryAnalysisAdapter<TTsConfig = unknown> implements Re
       maxFiles: input.config.indexing.maxFiles,
       maxFileBytes: input.config.indexing.maxFileBytes,
       cache: true,
+      shouldIncludePath: createSuperPathPolicy(input.config),
       ...(this.options.cacheDirectory ? { cacheDirectory: this.options.cacheDirectory } : {})
     };
 
@@ -342,7 +367,10 @@ export class ForgeIQRepositoryAnalysisAdapter<TTsConfig = unknown> implements Re
           enabled: index.cache.enabled,
           hits: index.cache.cacheHits,
           misses: index.cache.cacheMisses,
-          removedEntries: index.cache.removedEntries
+          removedEntries: index.cache.removedEntries,
+          ...(index.cache.discoveredFiles !== undefined ? { discoveredFiles: index.cache.discoveredFiles } : {}),
+          ...(index.cache.excludedFiles !== undefined ? { excludedFiles: index.cache.excludedFiles } : {}),
+          ...(index.cache.excludedDirectories !== undefined ? { excludedDirectories: index.cache.excludedDirectories } : {})
         }
       }
     };

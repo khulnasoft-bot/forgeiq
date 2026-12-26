@@ -27,11 +27,20 @@ export const RECOGNIZED_SOURCE_EXTENSIONS = new Set([
   ".vue", ".svelte", ".astro", ".graphql", ".gql", ".proto", ".tf", ".hcl", ".nix"
 ]);
 
+export type RepositoryPathKind = "file" | "directory";
+
 export interface WalkOptions {
   maxFiles?: number;
   maxFileBytes?: number;
   /** File extensions to collect; defaults to the TypeScript/JavaScript set. */
   extensions?: Iterable<string>;
+  /**
+   * Optional pre-read path policy evaluated during traversal. Return false to
+   * skip a file before it is stat'ed or read, or to prune a directory before
+   * descending into it. Paths are repository-relative with forward slashes.
+   * When omitted, traversal behavior is unchanged.
+   */
+  shouldIncludePath?: (relativePath: string, kind: RepositoryPathKind) => boolean;
 }
 
 export interface WalkedFile {
@@ -44,6 +53,10 @@ export interface WalkResult {
   files: WalkedFile[];
   /** Recognized source files skipped because they exceeded `maxFileBytes`. */
   oversizedSkipped: number;
+  /** Files rejected by `shouldIncludePath` before any content read. */
+  excludedFiles: number;
+  /** Directories pruned by `shouldIncludePath` before descending. */
+  excludedDirectories: number;
 }
 
 export async function walkSourceFilesDetailed(root: string, options: WalkOptions = {}): Promise<WalkResult> {
@@ -54,6 +67,9 @@ export async function walkSourceFilesDetailed(root: string, options: WalkOptions
   );
   const results: WalkedFile[] = [];
   let oversizedSkipped = 0;
+  let excludedFiles = 0;
+  let excludedDirectories = 0;
+  const shouldIncludePath = options.shouldIncludePath;
 
   async function visit(directory: string): Promise<void> {
     const entries = await readdir(directory, { withFileTypes: true });
@@ -62,14 +78,24 @@ export async function walkSourceFilesDetailed(root: string, options: WalkOptions
       if (results.length >= maxFiles) return;
       const absolutePath = path.join(directory, entry.name);
       if (entry.isSymbolicLink()) continue;
+      const relativePath = path.relative(root, absolutePath).split(path.sep).join("/");
       if (entry.isDirectory()) {
-        if (!IGNORED_DIRECTORIES.has(entry.name)) await visit(absolutePath);
+        if (IGNORED_DIRECTORIES.has(entry.name)) continue;
+        if (shouldIncludePath && !shouldIncludePath(relativePath, "directory")) {
+          excludedDirectories += 1;
+          continue;
+        }
+        await visit(absolutePath);
       } else if (entry.isFile() && extensions.has(path.extname(entry.name).toLowerCase())) {
+        if (shouldIncludePath && !shouldIncludePath(relativePath, "file")) {
+          excludedFiles += 1;
+          continue;
+        }
         const fileStat = await stat(absolutePath);
         if (fileStat.size <= maxFileBytes) {
           results.push({
             absolutePath,
-            relativePath: path.relative(root, absolutePath).split(path.sep).join("/"),
+            relativePath,
             bytes: fileStat.size
           });
         } else {
@@ -80,7 +106,7 @@ export async function walkSourceFilesDetailed(root: string, options: WalkOptions
   }
 
   await visit(root);
-  return { files: results, oversizedSkipped };
+  return { files: results, oversizedSkipped, excludedFiles, excludedDirectories };
 }
 
 export async function walkSourceFiles(root: string, options: WalkOptions = {}): Promise<WalkedFile[]> {

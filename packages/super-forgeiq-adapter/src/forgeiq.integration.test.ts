@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -73,6 +73,11 @@ test("ForgeIQ host adapter reuses real scanner, TS alias resolver, workspace res
     await writeFile(path.join(root, "src/auth.ts"), "export function authenticate() { return true; }\n");
     await writeFile(path.join(root, "src/model.ts"), 'export const modelName = "fixture";\n');
     await writeFile(path.join(root, "packages/core/src/index.ts"), 'export const coreName = "core";\n');
+    await mkdir(path.join(root, "secrets"), { recursive: true });
+    await writeFile(path.join(root, "src", "credentials.ts"), "export const leaked = 'should-never-be-read';\n");
+    await writeFile(path.join(root, "src", "api-token.ts"), "export const token = 'x';\n");
+    await writeFile(path.join(root, "secrets", "vault.ts"), "export const vault = true;\n");
+    await chmod(path.join(root, "src", "credentials.ts"), 0o000);
 
     const adapter = createForgeIQRepositoryAnalysisAdapter({
       scanRepository,
@@ -88,6 +93,12 @@ test("ForgeIQ host adapter reuses real scanner, TS alias resolver, workspace res
     assert.equal(entry.imports.find((item) => item.specifier === "./auth.js")?.resolvedPath, "src/auth.ts");
     assert.equal(entry.imports.find((item) => item.specifier === "@/model.js")?.resolvedPath, "src/model.ts");
     assert.equal(entry.imports.find((item) => item.specifier === "@fixture/core")?.resolvedPath, "packages/core/src/index.ts");
+    const indexedPaths = first.files.map((file) => file.path);
+    for (const sensitive of ["src/credentials.ts", "src/api-token.ts", "secrets/vault.ts"]) {
+      assert.ok(!indexedPaths.includes(sensitive), `${sensitive} must be excluded before ForgeIQ reads it`);
+    }
+    assert.ok((first.metadata?.indexer.cache.excludedFiles ?? 0) >= 2, "pre-read file exclusions are reported");
+    assert.ok((first.metadata?.indexer.cache.excludedDirectories ?? 0) >= 1, "the secrets directory is pruned before descending");
     assert.equal(first.metadata?.indexer.name, "@forgeiq/repository-intel");
     assert.ok(first.metadata?.packageEdges.some((edge) => edge.to === "@fixture/core"));
     assert.ok(first.metadata?.dependencyEdges.some((edge) => edge.to === "packages/core/src/index.ts"));

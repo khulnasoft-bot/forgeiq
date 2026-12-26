@@ -108,6 +108,7 @@ function fakeApi(calls: { scan: number; config: number; resolve: number }): Forg
       assert.equal(options?.maxFiles, 5_000);
       assert.equal(options?.maxFileBytes, 900_000);
       assert.equal(options?.cache, true);
+      assert.equal(typeof options?.shouldIncludePath, "function", "Super must pass a pre-read path policy to ForgeIQ");
       return forgeIndex();
     },
     isPotentialLocalImport(specifier, workspaces, tsconfigs) {
@@ -161,6 +162,44 @@ test("adapter delegates scanning and resolution to ForgeIQ and normalizes its in
   assert.equal((result.metadata?.workspaces[0] as { source?: string } | undefined)?.source, "./src/index.ts");
   assert.equal(result.metadata?.indexer.cache.hits, 2);
   assert.equal(result.metadata?.languageCoverage.supported.typescript, 3);
+});
+
+test("adapter passes a pre-read policy that prunes excluded dirs without breaking include semantics", async () => {
+  const calls = { scan: 0, config: 0, resolve: 0 };
+  let policy: ((relativePath: string, kind: "file" | "directory") => boolean) | undefined;
+  const api = fakeApi(calls);
+  api.scanRepository = async (_root, options) => {
+    calls.scan += 1;
+    policy = options?.shouldIncludePath;
+    return forgeIndex();
+  };
+  const adapter = new ForgeIQRepositoryAnalysisAdapter(api);
+  await adapter.analyze({ root: ROOT, config: config() });
+  assert.ok(policy);
+  assert.equal(policy!("src/generated", "directory"), false, "excluded directory is pruned before descending");
+  assert.equal(policy!("src", "directory"), true, "non-excluded directories are still traversed");
+  assert.equal(policy!("docs", "directory"), true);
+  assert.equal(policy!("src/generated/client.ts", "file"), false, "excluded file is rejected pre-read");
+  assert.equal(policy!("src/index.ts", "file"), true);
+  assert.equal(policy!("src/api-token.ts", "file"), false, "secret filenames are always rejected");
+  assert.equal(policy!("src/tokenizer.ts", "file"), true, "legitimate tokenizer code is not caught by secret heuristics");
+});
+
+test("adapter never prunes directories when include patterns can override exclusions", async () => {
+  const calls = { scan: 0, config: 0, resolve: 0 };
+  let policy: ((relativePath: string, kind: "file" | "directory") => boolean) | undefined;
+  const api = fakeApi(calls);
+  api.scanRepository = async (_root, options) => {
+    calls.scan += 1;
+    policy = options?.shouldIncludePath;
+    return forgeIndex();
+  };
+  const adapter = new ForgeIQRepositoryAnalysisAdapter(api);
+  await adapter.analyze({ root: ROOT, config: config({ include: ["src/**"], exclude: ["**/generated/**"] }) });
+  assert.ok(policy);
+  assert.equal(policy!("src/generated", "directory"), true, "include patterns may match descendants, so the directory must be traversed");
+  assert.equal(policy!("src/generated/client.ts", "file"), true, "include overrides exclude for files, matching post-scan semantics");
+  assert.equal(policy!("lib/auth.ts", "file"), false, "files outside include patterns are still rejected pre-read");
 });
 
 test("adapter enforces include/exclude and always blocks credential paths", async () => {
