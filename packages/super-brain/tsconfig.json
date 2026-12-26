@@ -1,0 +1,22 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": "../../.turbo/brain.tsbuildinfo"
+  },
+  "include": [
+    "src/**/*.ts"
+  ],
+  "references": [
+    {
+      "path": "../super-contracts"
+    },
+    {
+      "path": "../super-artifacts"
+    },
+    {
+      "path": "../super-storage"
+    }
+  ]
+}

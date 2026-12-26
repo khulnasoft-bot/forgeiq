@@ -29,6 +29,15 @@
     },
     {
       "path": "../../packages/security"
+    },
+    {
+      "path": "../../packages/super-contracts"
+    },
+    {
+      "path": "../../packages/super-engine"
+    },
+    {
+      "path": "../../packages/super-forgeiq-adapter"
     }
   ],
   "include": [
