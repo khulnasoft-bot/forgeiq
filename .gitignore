@@ -10,14 +10,5 @@ dist/
 package-lock.json
 .next/
 next-env.d.ts
-# Super AI local runtime data
-/.super/state.sqlite
-/.super/state.sqlite-wal
-/.super/state.sqlite-shm
-/.super/cache/
-/.super/locks/
-/.super/embeddings/
-/.tempcodeStorage/
-
-# Super brain generated artifacts (regenerate with: forgeiq super index)
-/artifacts/
+.vercel
+.env*

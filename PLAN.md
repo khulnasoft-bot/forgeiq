@@ -36,7 +36,7 @@ Delivered:
 
 Verified: 21 new tests pass; `pnpm build` + `pnpm test` green (20/20 turbo tasks).
 
-## Phase 2 — Malware & code quality (P1) — IN PROGRESS
+## Phase 2 — Malware & code quality (P1) — COMPLETE
 
 Delivered so far:
 
@@ -58,7 +58,22 @@ Remaining:
 
 **Exit criteria:** reproducible security and quality findings with source evidence.
 
-## Phase 3 — AI remediation (P1) — COMPLETE
+## Phase 3 — Multi-tenant SaaS & GitHub-connected review (P1) — COMPLETE (vertical slice)
+
+A production multi-tenant layer was added on top of the existing review/security/remediation/queue engines:
+
+- **Production identity** — GitHub OAuth authorization-code flow (Node `crypto`/`fetch`, no new auth dependency), opaque DB-backed sessions (SHA-256 hashes), expiration/revocation, account linking via verified email, protected routes, fail-closed when unconfigured. OAuth login is distinct from GitHub App install.
+- **Multi-tenant schema** — migration `packages/github/migrations/007_phase3_multi_tenant.sql` (users, identities, sessions, organizations, memberships, invitations, installations, repositories, repository_access, review_runs/specialist_runs/findings, ai_usage_events/pricing, nullable `organization_id` on legacy tables). Roles: `OWNER`, `ADMIN`, `DEVELOPER`, `SECURITY_REVIEWER`, `READ_ONLY`.
+- **Tenant authorization** — `requireOrganizationId`/`requireOrganizationRole`; organization-scoped reads across dashboard, security, operations, remediation, audit, reviews and AI usage; active-org selection validated against membership.
+- **GitHub App lifecycle webhooks** — `installation`/`installation_repositories` persisted idempotently by delivery ID; repo sync/selection; org association; short-lived installation tokens never persisted.
+- **Review persistence** — dedupe by `(installation_id, repository_id, pull_request_number, head_sha)`; worker lease fencing; lifecycle queued/running/completed/failed/cancelled.
+- **API routes** — auth (login/callback/logout/link), organizations, members/invitations, GitHub installations/repositories, pull requests/review runs, AI usage. Assistant requires `assistant:use`.
+- **Frontend API boundary** — demo only under explicit `FORGEIQ_DEMO_MODE=true`; otherwise live backend adapter with honest unavailable states.
+- **Tests** — OAuth state signing/verification, next-path sanitization, session tokens and cookie parsing; full typecheck/test/build green.
+
+Remaining gaps (tracked honestly): PostgreSQL integration tests are opt-in locally (they run in CI on PostgreSQL 16/17); several `ForgeIQApi` methods return honest empty/unavailable values until their backend endpoints exist (audited in `apps/web/src/lib/forgeiq/README.md`); `@forgeiq/security` dist needed a `turbopackIgnore` workaround for Next.js turbopack; live GitHub App publication and production PostgreSQL rollout remain deployment acceptance checks. Phase 3 landed on `main` through PR #43; PR #41 remains open upstream and is not merged automatically.
+
+## Phase 4 — Automated fix PRs (P1): remediation engine — COMPLETE
 
 Delivered (`@forgeiq/remediation` package):
 
@@ -81,22 +96,7 @@ Remaining:
 - [x] Lockfile regeneration: pipeline `lockfile` step runs a fixed command in the sandbox post-patch (bridge network for registry egress only), collects `package-lock.json`/`npm-shrinkwrap.json`/`yarn.lock`/`pnpm-lock.yaml`, merges them into the patch before validation. CLI: `security-remediate --regen-lockfile "<cmd>"`. Sandbox gained `collectPaths` (rw workspace only when collecting) and per-request `network` mode; lockfiles exempt from per-file size cap and excluded from dependency-scope JSON checks.
 - [x] Worker integration: `runRemediationSweep` shared sweep (CLI `security-remediate` now delegates to it) + worker `FORGEIQ_REMEDIATION_*` config — periodic sweeps over `owner/name=/checkout` repos using the shared Postgres findings/job stores; optional AI code patches reuse the worker's review provider; sandbox validate/lockfile commands supported
 
-## Multi-tenant SaaS & GitHub-connected review (P1) — DONE (vertical slice)
-
-A production multi-tenant layer was added on top of the existing review/security/remediation/queue engines:
-
-- **Production identity** — GitHub OAuth authorization-code flow (Node `crypto`/`fetch`, no new auth dependency), opaque DB-backed sessions (SHA-256 hashes), expiration/revocation, account linking via verified email, protected routes, fail-closed when unconfigured. OAuth login is distinct from GitHub App install.
-- **Multi-tenant schema** — migration `packages/github/migrations/007_phase3_multi_tenant.sql` (users, identities, sessions, organizations, memberships, invitations, installations, repositories, repository_access, review_runs/specialist_runs/findings, ai_usage_events/pricing, nullable `organization_id` on legacy tables). Roles: `OWNER`, `ADMIN`, `DEVELOPER`, `SECURITY_REVIEWER`, `READ_ONLY`.
-- **Tenant authorization** — `requireOrganizationId`/`requireOrganizationRole`; organization-scoped reads across dashboard, security, operations, remediation, audit, reviews and AI usage; active-org selection validated against membership.
-- **GitHub App lifecycle webhooks** — `installation`/`installation_repositories` persisted idempotently by delivery ID; repo sync/selection; org association; short-lived installation tokens never persisted.
-- **Review persistence** — dedupe by `(installation_id, repository_id, pull_request_number, head_sha)`; worker lease fencing; lifecycle queued/running/completed/failed/cancelled.
-- **API routes** — auth (login/callback/logout/link), organizations, members/invitations, GitHub installations/repositories, pull requests/review runs, AI usage. Assistant requires `assistant:use`.
-- **Frontend API boundary** — demo only under explicit `FORGEIQ_DEMO_MODE=true`; otherwise live backend adapter with honest unavailable states.
-- **Tests** — OAuth state signing/verification, next-path sanitization, session tokens and cookie parsing; full typecheck/test/build green.
-
-Remaining gaps (tracked honestly): PostgreSQL integration tests are opt-in (no local server/client); several `ForgeIQApi` methods return honest empty/unavailable values until their backend endpoints exist; `@forgeiq/security` dist needed a `turbopackIgnore` workaround for Next.js turbopack; live GitHub App publication and production PostgreSQL rollout remain deployment acceptance checks.
-
-## Phase 4 — Automated fix PRs (P1) — Complete (permission audit: all 8 trust boundaries verified)
+## Phase 4 — Automated fix PRs (P1): publication and permission audit — COMPLETE (all 8 trust boundaries verified)
 
 Delivered:
 
@@ -130,8 +130,9 @@ Delivered:
 - [x] OPS-001 Security sync monitoring — periodic `syncRepositorySecurityAlerts` sweeps in the worker (`FORGEIQ_SECURITY_SYNC_ENABLED`, interval/REPOS/PROVIDERS/GATE_SEVERITY), structured `security_sync_sweep_complete` logs per repo with provider/findings/stale/gate status, per-repo failures isolated and logged
 - [x] OPS-004 Tenant/repository permission isolation — sync credential is configurable per deployment: read-only PAT via `FORGEIQ_SECURITY_SYNC_TOKEN_ENV` (recommended, isolates sync from write creds) or scoped GitHub App installation token via `FORGEIQ_SECURITY_SYNC_INSTALLATION_ID` (least-privilege read perms); synced repos are an explicit allowlist, credentials never logged
 - [x] OPS-005 Cost/execution budgets — `maxFindings` per sweep (deferred candidates reported), `DockerSandboxExecutor.maxExecutions` shared across lockfile+validation runs, `FORGEIQ_REMEDIATION_MAX_FINDINGS_PER_SWEEP`/`MAX_SANDBOX_RUNS` worker env, CLI `--max-findings`/`--max-sandbox-runs`; AI patch calls bounded by maxFindings (1 model call per code finding)
-- [ ] OPS-006 End-to-end GitHub App acceptance tests
-- [x] OPS-007 Security and AI remediation benchmarks — `@forgeiq/benchmarks` package (`pnpm bench`): deterministic synthetic workloads measuring fingerprint hashing, SARIF parsing, findings-store upserts, remediation planning, dependency patch generation, patch validation, the full static pipeline, and an end-to-end sweep over a temp checkout; reports ops/sec + p50/p95/p99 latency and JSON detail
+- [x] OPS-006 End-to-end GitHub App acceptance (MOCKED IMPLEMENTED AND VERIFIED; LIVE NOT EXECUTED) — deterministic in-process acceptance suite `packages/github/src/acceptance.test.ts` runs signed webhook intake → dedupe → worker claim/heartbeat → PR fetch → analysis → persistence hook → inline review + advisory check run at the exact head → ack, plus stale/closed/draft safety, duplicate-head suppression, concurrent claim, lease loss and expired-lease recovery. Installation lifecycle parsing covers created/suspended/unsuspended/deleted/repo added/removed. The opt-in live runner (`pnpm test:live:github`, `FORGEIQ_GITHUB_ACCEPTANCE=1`) now also verifies installation account/permissions/suspension/repository selection and writes a sanitized JSON report (`docs/LIVE-GITHUB-APP-ACCEPTANCE.md`). Live acceptance is **NOT EXECUTED** — no disposable GitHub App installation, credentials or HTTPS receiver were available.
+- [x] OPS-007 Security and AI remediation benchmarks — `@forgeiq/benchmarks` package (`pnpm bench`): deterministic synthetic workloads measuring small/large fingerprint batches, small/medium/large/large-location SARIF ingestion, in-memory findings-store upserts/duplicates/batches/queries, optional PostgreSQL store suites (skipped unless `FORGEIQ_POSTGRES_URL` is set), Dependency sync, remediation planning, dependency patch generation, path allowlists, manifest and code-patch validation, independent review, the static pipeline, and an end-to-end sweep over a temp checkout. Reports ops/sec, mean/p50/p95/p99 latency, heap delta, workload size and runtime metadata; writes a machine-readable `forgeiq.bench.report.v1` JSON report with `--json <path>`. Reproducible baseline and hardware assumptions are recorded in `docs/BENCHMARKS.md` and `docs/benchmarks/baseline.json`; PostgreSQL store suites were executed locally on PostgreSQL 16.16 and 17.12 (`docs/benchmarks/postgresql-16.json`, `docs/benchmarks/postgresql-17.json`).
+- [ ] Production deployment acceptance — canonical hosting split: `apps/web` on Vercel (linked project, root `apps/web`), webhook/worker/PostgreSQL on Render via `render.yaml`. Executed locally on disposable PostgreSQL clusters: PostgreSQL 16.16 integration suite 11/11 × 3 runs, PostgreSQL 17.12 integration suite 11/11 × 3 runs, and a disposable `pg_dump`/restore verification (row counts, 78 indexes, 32 foreign keys, lease/fencing and organization-scoped data intact; disposables destroyed). Live cloud deployment on Vercel/Render remains **NOT EXECUTED**; CI runs the PostgreSQL 16/17 matrix.
 
 ## Trust boundaries (mandatory for Phases 3–4)
 

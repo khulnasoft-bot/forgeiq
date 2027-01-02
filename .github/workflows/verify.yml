@@ -60,6 +60,12 @@ jobs:
       - name: Verify workspace
         run: pnpm verify
 
+      - name: GitHub App mocked acceptance suite (OPS-006)
+        run: pnpm --filter @forgeiq/github test
+
+      - name: Benchmark smoke (OPS-007)
+        run: pnpm bench -- --quick
+
       - name: Repeat PostgreSQL acceptance suite
         env:
           FORGEIQ_POSTGRES_ACCEPTANCE_REPETITIONS: "10"

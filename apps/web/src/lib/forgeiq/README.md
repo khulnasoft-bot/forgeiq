@@ -5,6 +5,28 @@ ForgeIQ PostgreSQL stores. Browser components never import this directory
 directly; they call the `/api/forgeiq/*` and `/api/auth/*` route handlers or
 receive data from a server component.
 
+## API gap audit (Phase 5)
+
+The web console's `ForgeIQApi` surface is larger than the implemented backend routes.
+Unimplemented methods keep honest empty/unavailable states; they never fabricate data or
+return success for a missing operation. Nothing is fabricated here.
+
+| Capability | Frontend contract | Backend route | Domain store / service | Status |
+| --- | --- | --- | --- | --- |
+| Repository detail | repository detail screens | `GET /api/forgeiq/github/installations` (list) | `forgeiq_organization_repositories`, `forgeiq_pull_requests` | Partial — list exists, per-repository detail endpoint not implemented |
+| Engineering metrics | `getEngineeringMetrics()` | none (dashboard summary only) | `dashboard.ts` (org-scoped aggregates) | Unavailable — adapter returns empty metrics; dashboard route covers summary |
+| AI provider policies | `getAiProviderSettings()` | none | `ai-pricing.ts`, `forgeiq_ai_usage_events`, worker env config | Unavailable — provider configuration is deployment env, not a stored org policy |
+| Review policies | `getReviewPolicy()` | none | reviewer rules + worker env (`FORGEIQ_WORKER_CHECK_POLICY`) | Unavailable — policy is deployment config; UI shows honest state |
+| Security policies | `getSecurityPolicy()` | none | security sync worker env (`FORGEIQ_SECURITY_SYNC_GATE_SEVERITY`) | Unavailable — no persisted org policy table |
+| Team members | `getTeamMembers()` | `/api/forgeiq/organizations/[id]/members` (GET/POST/PATCH/DELETE) | `organizations.ts`, `forgeiq_organization_memberships` | Live adapter wired for listing; two-factor and per-member repository scopes report honest defaults (not tracked server-side) |
+| Invitations | `listTeamInvitations()` | `/api/forgeiq/organizations/[id]/invitations`, `/api/forgeiq/invitations/accept` | `organizations.ts`, `forgeiq_organization_invitations` | Route implemented; live adapter returns `[]` (adapter wiring gap) |
+| Notifications | `getNotifications()` | none | no notification store/table | Unavailable — no backend domain exists |
+| Onboarding | `getOnboardingOptions()` | `/api/forgeiq/github/installations/connect`, `/api/forgeiq/organizations` | `installations.ts`, `organizations.ts` | Partial — install + org creation exist; adapter returns empty option lists and no onboarding state is persisted |
+| Search | `getSearchIndex()` | `GET /api/forgeiq/reviews` (query params) | `reviews.ts`, `forgeiq_pull_requests` | Partial — PR inbox search works; global search index is unavailable (`[]`) |
+
+This audit must be updated (and endpoints added) only when the backing domain data and
+business operation exist. Billing/subscription is intentionally out of scope for this phase.
+
 ```
 Browser / RSC
    │

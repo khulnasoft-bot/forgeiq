@@ -124,10 +124,10 @@ export interface PgPoolLike {
 }
 
 export class PostgresSecurityFindingsStore implements SecurityFindingsStore {
+  private readonly ready: Promise<void>;
+
   constructor(private readonly pool: PgPoolLike) {
-    void this.ensureTable().catch((error: unknown) => {
-      console.error("Failed to ensure security_findings table exists:", error);
-    });
+    this.ready = this.ensureTable();
   }
 
   private async ensureTable(): Promise<void> {
@@ -151,6 +151,7 @@ export class PostgresSecurityFindingsStore implements SecurityFindingsStore {
   }
 
   async findByFingerprint(fingerprint: string): Promise<SecurityFinding | null> {
+    await this.ready;
     const result = await this.pool.query(
       "SELECT finding FROM security_findings WHERE fingerprint = $1",
       [fingerprint]
@@ -160,6 +161,7 @@ export class PostgresSecurityFindingsStore implements SecurityFindingsStore {
   }
 
   async listByRepository(repository: string): Promise<SecurityFinding[]> {
+    await this.ready;
     const result = await this.pool.query(
       "SELECT finding FROM security_findings WHERE repository = $1 ORDER BY last_seen_at DESC",
       [repository]
@@ -168,6 +170,7 @@ export class PostgresSecurityFindingsStore implements SecurityFindingsStore {
   }
 
   async upsert(finding: SecurityFinding): Promise<void> {
+    await this.ready;
     await this.pool.query(
       `INSERT INTO security_findings (fingerprint, repository, provider, alert_id, category, severity, status, finding, last_seen_at, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::timestamptz, now())
@@ -196,6 +199,7 @@ export class PostgresSecurityFindingsStore implements SecurityFindingsStore {
   }
 
   async updateStatus(fingerprint: string, status: SecurityFindingStatus): Promise<void> {
+    await this.ready;
     await this.pool.query(
       `UPDATE security_findings
        SET status = $2,

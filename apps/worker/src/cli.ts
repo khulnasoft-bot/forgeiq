@@ -9,11 +9,11 @@ import {
   GITHUB_APP_SECRET_NAMES,
   GitHubPlatformStore,
   PostgresGitHubReviewQueue,
-  GitHubReviewLeaseLostError,
   SecretManagerError,
   createIsolatedGitHubPullRequestAnalyzer,
-  processGitHubPullRequestReviewJob,
-  runGitHubReviewWorkerOnce
+  createPlatformReviewJobProcessor,
+  runGitHubReviewWorkerOnce,
+  safeGitHubReviewFailureCode
 } from "@forgeiq/github";
 import { scanRepository } from "@forgeiq/repository-intel";
 import { reviewRepository } from "@forgeiq/reviewer";
@@ -138,16 +138,6 @@ await applyMigrations(pool);
 const queue = new PostgresGitHubReviewQueue(pool);
 const platformStore = new GitHubPlatformStore({ pool });
 
-function safeFailureCode(error: unknown): string {
-  const name = error instanceof Error ? error.name : "";
-  if (error instanceof GitHubReviewLeaseLostError) return "LEASE_LOST";
-  if (name.includes("Token") || name.includes("Auth")) return "TOKEN_EXCHANGE_FAILED";
-  if (name.includes("Publish")) return "PUBLISH_FAILED";
-  if (name.includes("PullRequest")) return "PULL_REQUEST_FETCH_FAILED";
-  if (name.includes("FENCE")) return "LEASE_LOST";
-  return "WORKER_FAILURE";
-}
-
 const analyze = createIsolatedGitHubPullRequestAnalyzer({
   ...(process.env.FORGEIQ_WORKER_CHECKOUT_DIR?.trim()
     ? { parentDirectory: process.env.FORGEIQ_WORKER_CHECKOUT_DIR.trim() }
@@ -172,6 +162,20 @@ const analyze = createIsolatedGitHubPullRequestAnalyzer({
   }
 });
 
+const processReviewJob = createPlatformReviewJobProcessor({
+  pool,
+  platformStore,
+  appId: appId.trim(),
+  privateKey: privateKey.trim(),
+  publisherLogin: config.publisherLogin,
+  workerId,
+  leaseMs: config.leaseMs,
+  maxFiles: config.maxFiles,
+  maxInlineComments: config.maxInlineComments,
+  ...(config.checkPolicy === undefined ? {} : { checkPolicy: config.checkPolicy }),
+  analyze
+});
+
 const loop = new GitHubReviewWorkerLoop({
   pollIntervalMs: config.pollIntervalMs,
   onError: (error) => {
@@ -193,79 +197,10 @@ const loop = new GitHubReviewWorkerLoop({
       maxAttempts: config.maxAttempts
     },
     failureCode: (error) => {
-      const mapped = safeFailureCode(error);
+      const mapped = safeGitHubReviewFailureCode(error);
       return mapped === "LEASE_LOST" ? "LEASE_LOST" : "WORKER_FAILURE";
     },
-    process: async (job, context) => {
-      const leaseToken = context.fencingToken;
-      if (!leaseToken) throw new Error("Worker context is missing a fencing token.");
-      const started = await platformStore.beginReviewRun(job, {
-        workerId,
-        leaseToken,
-        leaseMs: config.leaseMs
-      });
-      if (started.kind === "unassigned") {
-        throw new Error("Review job does not belong to an active tenant repository.");
-      }
-      if (started.kind === "completed" || started.kind === "already_running") {
-        return { status: "ignored" as const, reason: "already_processed" as const, deliveryId: job.deliveryId };
-      }
-      const run = started.run;
-      try {
-        const result = await processGitHubPullRequestReviewJob({
-          job,
-          appId: appId.trim(),
-          privateKey: privateKey.trim(),
-          publisherLogin: config.publisherLogin,
-          maxFiles: config.maxFiles,
-          maxInlineComments: config.maxInlineComments,
-          ...(config.checkPolicy === undefined ? {} : { checkPolicy: config.checkPolicy }),
-          signal: context.signal,
-          assertLease: async () => {
-            await context.assertLease();
-            if (!(await platformStore.assertReviewLease(run.runId, leaseToken))) {
-              throw new Error("Review run lease was lost.");
-            }
-          },
-          onReviewAnalyzed: async ({ result: reviewResult }) => {
-            await platformStore.persistReviewAnalysis(run, leaseToken, reviewResult);
-          },
-          pool,
-          analyze
-        });
-        if (result.status === "completed") {
-          const publication = result.publication as unknown as { status?: string; reviewId?: string | number; htmlUrl?: string } | undefined;
-          const check = result.check as unknown as { status?: string; checkRunId?: string | number; conclusion?: string } | undefined;
-          await platformStore.completeReviewRun(run.runId, leaseToken, {
-            publication: {
-              ...(publication?.status ? { status: publication.status } : {}),
-              ...(publication?.reviewId !== undefined ? { reviewId: publication.reviewId } : {}),
-              ...(publication?.htmlUrl ? { htmlUrl: publication.htmlUrl } : {})
-            },
-            check: {
-              ...(check?.status ? { status: check.status } : {}),
-              ...(check?.checkRunId !== undefined ? { checkRunId: check.checkRunId } : {}),
-              ...(check?.conclusion ? { conclusion: check.conclusion } : {})
-            }
-          });
-          return result;
-        }
-        const reason = result.status === "ignored"
-          ? "UNSUPPORTED_ACTION"
-          : result.status === "stale"
-            ? "STALE_HEAD"
-            : result.status === "draft"
-              ? "DRAFT_PULL_REQUEST"
-              : result.status === "closed"
-                ? "CLOSED_PULL_REQUEST"
-                : "FILES_TRUNCATED";
-        await platformStore.cancelReviewRun(run.runId, leaseToken, reason);
-        return result;
-      } catch (error) {
-        await platformStore.failReviewRun(run.runId, leaseToken, safeFailureCode(error)).catch(() => {});
-        throw error;
-      }
-    }
+    process: processReviewJob
   })
 });
 

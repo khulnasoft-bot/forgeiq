@@ -1,6 +1,26 @@
 # Changelog
 
-## Unreleased — Phase 3: multi-tenant SaaS & GitHub-connected AI code review
+## Unreleased — Phase 5: production readiness
+
+### Added
+
+- **Live team members adapter** — `LiveForgeIQApi.getTeamMembers()` now reads the active organization's members from `GET /api/forgeiq/organizations/[id]/members` and maps service records to the web `TeamMember` contract (organization roles → console roles, initials, last-active fallback). Two-factor enrollment and per-member repository scopes are not tracked server-side yet and report honest defaults; invitations remain an adapter gap. Fixed `getOrganizations()` to unwrap the `{ organizations }` envelope and map service records (initials, nullable contacts) to the web contract. Settings pages only show the demo badge/notice in explicit demo mode.
+- **OPS-006 mocked end-to-end GitHub App acceptance** — `packages/github/src/acceptance.test.ts` runs the real webhook intake, worker, runner, review publisher and check-run publisher against a deterministic GitHub API fake and an in-memory lease/fencing queue. Covers installation lifecycle parsing, signed webhook dedupe, exact-head review and advisory check-run publication, persistence hook, duplicate-head suppression, stale/closed/draft safety, concurrent claim, lease loss and expired-lease recovery, and failure retry. Runs in `pnpm test`.
+- **OPS-006 live acceptance runner hardening** — `FORGEIQ_GITHUB_ACCEPTANCE=1` (with `FORGEIQ_ACCEPTANCE_*` configuration, legacy `FORGEIQ_LIVE_GITHUB_*` aliases retained) now verifies installation account/permissions/suspension/repository selection against the GitHub API and can write a sanitized JSON report. Live acceptance remains **NOT EXECUTED** (no disposable App installation or receiver).
+- **OPS-007 benchmark harness** — `@forgeiq/benchmarks` extended with small/large fingerprint batches, small/medium/large/large-location SARIF suites, in-memory findings store upsert/duplicate/batch/query suites, opt-in PostgreSQL store suites, Dependabot sync, path allowlists, manifest and code-patch validation, independent review, static pipeline and end-to-end sweep. Reports ops/sec, mean/p50/p95/p99, heap delta, workload and runtime metadata; writes a `forgeiq.bench.report.v1` JSON report (`--json <path>`); `--quick`, `--scale`, `FORGEIQ_BENCH_SCALE` and `FORGEIQ_BENCH_WARMUP_SCALE` tune sample sizes.
+- **Benchmark baseline** — `docs/BENCHMARKS.md` documents methodology, hardware assumptions and the recorded baseline (`docs/benchmarks/baseline.json`). PostgreSQL suites were skipped in the baseline environment.
+- **Roadmap normalization** — `PLAN.md` phases are consistently numbered: Phase 1 Security Foundation, Phase 2 Malware & Code Quality, Phase 3 Multi-tenant SaaS & GitHub-connected Review, Phase 4 Automated Fix PRs, Phase 5 Production Readiness.
+
+### Verification status
+
+- `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm verify` and `pnpm bench` executed locally and passing (github package 93 tests: 82 pass, 11 PostgreSQL-gated skipped without a database).
+- PostgreSQL 16.16 integration suite: 11/11 passing × 3 runs against disposable local clusters; PostgreSQL 17.12 integration suite: 11/11 passing × 3 runs. CI matrix remains configured for both major versions.
+- Benchmark PostgreSQL suites executed on PostgreSQL 16.16 and 17.12; reports in `docs/benchmarks/postgresql-16.json` and `docs/benchmarks/postgresql-17.json`.
+- Disposable `pg_dump`/restore drill executed on PostgreSQL 16.16: row counts, indexes, foreign keys, lease/fencing state and organization-scoped data verified; disposable databases destroyed.
+- Live GitHub App acceptance: **NOT EXECUTED** (no disposable credentials or HTTPS receiver).
+- Live production deployment on Vercel/Render and Docker image builds: **NOT EXECUTED** (no daemon/authorization); configuration documented in `docs/PRODUCTION-OPERATIONS.md`.
+
+## Unreleased — Phase 3: multi-tenant SaaS & GitHub-connected AI code review (merged to main via PR #43)
 
 ### Added
 
@@ -15,7 +35,7 @@
 - **Tests** — new unit tests for OAuth state signing/verification, next-path sanitization, session tokens and cookie parsing (81 web tests total).
 - **Docs/env/deployment** — `.env.example`, `README.md`, `PLAN.md`, `CHANGELOG.md`, `apps/web/src/lib/forgeiq/README.md` updated.
 
-## Unreleased — Phase 2: Web backend integration layer (P0)
+## Unreleased — Phase 3: Web backend integration layer (P0)
 
 ### Added
 

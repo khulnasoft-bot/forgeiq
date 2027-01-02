@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "pnpm --filter @forgeiq/web... run build",
+  "crons": [
+    {
+      "path": "/api/github/worker",
+      "schedule": "0 4 * * *"
+    }
+  ]
+}
