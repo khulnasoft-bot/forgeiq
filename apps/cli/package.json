@@ -15,6 +15,9 @@
     "@forgeiq/remediation": "workspace:*",
     "@forgeiq/reviewer": "workspace:*",
     "@forgeiq/security": "workspace:*",
+    "@super/contracts": "workspace:*",
+    "@super/engine": "workspace:*",
+    "@super/forgeiq-adapter": "workspace:*",
     "pg": "^8.11.0"
   },
   "scripts": {

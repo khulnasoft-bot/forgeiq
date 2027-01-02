@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "repositoryId": "626e93f0-f8cf-4e9f-aa36-d27fafffad04",
+  "storage": {
+    "databasePath": ".super/state.sqlite",
+    "artifactDirectory": "artifacts",
+    "temporaryDirectory": ".tempcodeStorage"
+  },
+  "indexing": {
+    "include": [],
+    "exclude": [
+      "**/node_modules/**",
+      "**/.git/**",
+      "**/dist/**",
+      "**/build/**",
+      "**/coverage/**",
+      "**/.next/**",
+      "**/.turbo/**",
+      "**/.super/**",
+      "**/.tempcodeStorage/**",
+      "**/.env",
+      "**/.env.*",
+      "**/*secret*",
+      "**/*credential*"
+    ],
+    "followSymlinks": false,
+    "maxFileBytes": 1000000,
+    "maxFiles": 100000
+  },
+  "retrieval": {
+    "defaultLimit": 20,
+    "maxContextTokens": 12000
+  },
+  "ai": {
+    "enabled": false
+  }
+}

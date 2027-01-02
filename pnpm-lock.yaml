@@ -233,6 +233,15 @@ importers:
       '@forgeiq/security':
         specifier: workspace:*
         version: link:../../packages/security
+      '@super/contracts':
+        specifier: workspace:*
+        version: link:../../packages/super-contracts
+      '@super/engine':
+        specifier: workspace:*
+        version: link:../../packages/super-engine
+      '@super/forgeiq-adapter':
+        specifier: workspace:*
+        version: link:../../packages/super-forgeiq-adapter
       pg:
         specifier: ^8.11.0
         version: 8.23.1
@@ -458,6 +467,76 @@ importers:
       '@forgeiq/contracts':
         specifier: workspace:*
         version: link:../contracts
+
+  packages/super-artifacts:
+    dependencies:
+      '@super/contracts':
+        specifier: workspace:*
+        version: link:../super-contracts
+      '@super/storage':
+        specifier: workspace:*
+        version: link:../super-storage
+
+  packages/super-brain:
+    dependencies:
+      '@super/artifacts':
+        specifier: workspace:*
+        version: link:../super-artifacts
+      '@super/contracts':
+        specifier: workspace:*
+        version: link:../super-contracts
+      '@super/storage':
+        specifier: workspace:*
+        version: link:../super-storage
+
+  packages/super-contracts:
+    dependencies:
+      zod:
+        specifier: ^3.25.0
+        version: 3.25.76
+
+  packages/super-engine:
+    dependencies:
+      '@super/artifacts':
+        specifier: workspace:*
+        version: link:../super-artifacts
+      '@super/brain':
+        specifier: workspace:*
+        version: link:../super-brain
+      '@super/contracts':
+        specifier: workspace:*
+        version: link:../super-contracts
+      '@super/retrieval':
+        specifier: workspace:*
+        version: link:../super-retrieval
+      '@super/storage':
+        specifier: workspace:*
+        version: link:../super-storage
+
+  packages/super-forgeiq-adapter:
+    dependencies:
+      '@super/contracts':
+        specifier: workspace:*
+        version: link:../super-contracts
+    devDependencies:
+      '@forgeiq/repository-intel':
+        specifier: workspace:*
+        version: link:../repository-intel
+
+  packages/super-retrieval:
+    dependencies:
+      '@super/contracts':
+        specifier: workspace:*
+        version: link:../super-contracts
+      '@super/storage':
+        specifier: workspace:*
+        version: link:../super-storage
+
+  packages/super-storage:
+    dependencies:
+      '@super/contracts':
+        specifier: workspace:*
+        version: link:../super-contracts
 
 packages:
 
@@ -3940,6 +4019,9 @@ packages:
     resolution: {integrity: sha512-xYqdZFUK/VYazNl/oCDYN+3WloWQwMfZxBoiNt6qNyk+xfOdi598muWE42rNZFp1kNOiqW936q5RhUdnpqElSg==}
     engines: {node: '>=18'}
 
+  zod@3.25.76:
+    resolution: {integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==}
+
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
@@ -7244,5 +7326,7 @@ snapshots:
       yoctocolors: 2.2.0
 
   yoctocolors@2.2.0: {}
+
+  zod@3.25.76: {}
 
   zod@4.6.7: {}
