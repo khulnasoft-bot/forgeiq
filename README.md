@@ -247,7 +247,7 @@ The `@forgeiq/github` package exports `verifyGitHubWebhookSignature`, `parseGitH
 - `@forgeiq/contracts` — shared versioned domain and telemetry contracts.
 - `@forgeiq/coverage` — LCOV/Istanbul parsing, coverage summaries and changed-line metrics.
 - `@forgeiq/git` — read-only local Git integration.
-- `@forgeiq/repository-intel` — scanner, AST indexer, module resolver, workspace graph, cache and context report.
+- `@forgeiq/repository-intel` — scanner, AST indexer, module resolver, workspace graph, cache and context report. `scanRepository` accepts an optional `shouldIncludePath` policy that excludes files and prunes directories before any content is read.
 - `@forgeiq/github` — webhook and GitHub REST pull-request adapters, review publishing and the optional PostgreSQL durable queue.
 - `@forgeiq/security` — security finding contracts, fingerprinting, GitHub alert adapters, SARIF ingestion, malware/SBOM helpers and findings stores.
 - `@forgeiq/remediation` — remediation planning, patch generation, validation, independent review and fix-PR publishing.

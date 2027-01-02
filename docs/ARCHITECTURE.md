@@ -76,6 +76,18 @@ Workspace manifests are discovered from npm/Yarn `workspaces` or `pnpm-workspace
 
 The scanner reads and hashes every indexed source file on each run to detect modifications accurately. It avoids re-parsing unchanged ASTs; it does not yet use filesystem watchers or metadata-only hash shortcuts.
 
+## Pre-read path policy
+
+`scanRepository` accepts an optional `shouldIncludePath(relativePath, kind)` callback that is evaluated inside the filesystem walker, before any file is `stat`ed, read, parsed, indexed or written to the AST cache. Paths are repository-relative with forward slashes; `kind` is `"file"` or `"directory"`.
+
+- Returning `false` for a file excludes it before content access and before it consumes the `maxFiles` quota.
+- Returning `false` for a directory prunes traversal before descending; the directory's contents are never visited.
+- Entries are still sorted deterministically and symlinked directories are never followed, with or without a policy.
+- When no callback is provided, traversal behavior is unchanged.
+- When a policy runs, `index.cache` additionally reports `discoveredFiles`, `excludedFiles` and `excludedDirectories`. Excluded files never enter the AST cache; previously cached entries for now-excluded paths are dropped from the next snapshot and counted in `removedEntries`.
+
+`@super/forgeiq-adapter` uses this hook to apply Super's `indexing.include`/`exclude` globs and sensitive-path rules (credentials, tokens, `.env*`, secret directories) before ForgeIQ reads source contents. The adapter retains its post-scan filter as defense in depth. Directory pruning is conservative: when `include` patterns are configured they may override exclusions for matching descendants, so directories are only pruned by secret-path rules and are otherwise traversed with per-file filtering.
+
 ## GitHub integration boundary
 
 `@forgeiq/github` provides:

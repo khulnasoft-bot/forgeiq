@@ -57,6 +57,7 @@ import {
   reviewRepository,
   type ReviewModelProvider
 } from "@forgeiq/reviewer";
+import { runSuperCommand } from "./super-command.js";
 
 export interface CliOptions {
   command: "scan" | "analyze" | "review" | "github-pr" | "coverage" | "security-sync" | "security-remediate" | "security-publish" | "security-track";
@@ -342,6 +343,7 @@ function helpText(): string {
     "  forgeiq security-remediate --owner <owner> --repository <repo> [--repo <checkout>] [--finding <fingerprint>] [--ai --model <model>] [--allow-code-patch] [--store <path>|postgres] [--job-store <path>|postgres] [--format markdown|json] [--out <path>]",
     "  forgeiq security-publish --owner <owner> --repository <repo> [--base <branch>] [--finding <fingerprint>] [--approve] [--ready] [--allow-stale] [--store <path>|postgres] [--job-store <path>|postgres] [--token-env GITHUB_TOKEN] [--format markdown|json] [--out <path>]",
     "  forgeiq security-track --owner <owner> --repository <repo> [--finding <fingerprint>] [--store <path>|postgres] [--job-store <path>|postgres] [--token-env GITHUB_TOKEN] [--format markdown|json] [--out <path>]",
+    "  forgeiq super <init|index|status|search|context|artifact|memory|validate|clean> [--repo <path>] [--json]",
     "",
     "AI review configuration:",
     "  --ai                       Enable live specialist model review (off by default).",
@@ -928,7 +930,12 @@ async function run(options: CliOptions): Promise<void> {
 
 async function main(): Promise<void> {
   try {
-    const options = parseCliArgs(process.argv.slice(2));
+    const argv = process.argv.slice(2);
+    if (argv[0] === "super") {
+      await runSuperCommand(argv.slice(1));
+      return;
+    }
+    const options = parseCliArgs(argv);
     await run(options);
   } catch (error) {
     if (error instanceof Error && error.message === "HELP") {

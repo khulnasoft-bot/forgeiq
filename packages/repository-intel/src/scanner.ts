@@ -96,6 +96,13 @@ export interface ScanRepositoryOptions {
   maxFileBytes?: number;
   cache?: boolean;
   cacheDirectory?: string;
+  /**
+   * Optional pre-read path policy. Return false to exclude a file before its
+   * contents are read, parsed, indexed or written to the AST cache, or to
+   * prune a directory before descending. Paths are repository-relative with
+   * forward slashes. Excluded paths never consume the maxFiles quota.
+   */
+  shouldIncludePath?: (relativePath: string, kind: "file" | "directory") => boolean;
 }
 
 export async function scanRepository(repoPath: string, options: ScanRepositoryOptions = {}): Promise<RepositoryIndex> {
@@ -171,7 +178,14 @@ export async function scanRepository(repoPath: string, options: ScanRepositoryOp
     scannedFiles: indexableFiles.length,
     cacheHits,
     cacheMisses,
-    removedEntries
+    removedEntries,
+    ...(options.shouldIncludePath
+      ? {
+          discoveredFiles: walkedFiles.length + walkResult.excludedFiles,
+          excludedFiles: walkResult.excludedFiles,
+          excludedDirectories: walkResult.excludedDirectories
+        }
+      : {})
   };
   if (cacheEnabled && cachePath) await saveIndexCache(cachePath, root, nextCache);
 
